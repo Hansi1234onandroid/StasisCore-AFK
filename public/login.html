@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<title>stasiscore-afk – Sign in</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpolygon points='12,4 14.4,9.2 20,9.9 15.8,13.7 17,19.2 12,16.4 7,19.2 8.2,13.7 4,9.9 9.6,9.2' fill='%23fff'/%3E%3C/svg%3E">
+<style nonce="__NONCE__">
+:root{--bg:#f3f4f7;--card:#fff;--ink:#14171c;--mute:#6a7280;--line:#e4e7ec;--soft:#f6f7f9;--accent:#4f46e5;--accent-ink:#fff;--bad:#dc2626;--shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px -12px rgba(16,24,40,.12);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0f13;--card:#15181d;--ink:#eceef2;--mute:#8d95a3;--line:#252a33;--soft:#1b1f26;--accent:#7c83ff;--accent-ink:#0d0f13;--bad:#f87171;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6)}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px;-webkit-font-smoothing:antialiased}
+.wrap{width:min(420px,100%)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:18px;justify-content:center}
+.logo{width:42px;height:42px;border-radius:12px;background:var(--accent);display:grid;place-items:center}
+.logo svg{width:24px;height:24px;fill:var(--accent-ink)}
+.brand b{display:block;font-size:19px;letter-spacing:-.01em;line-height:1.2}.brand span{color:var(--mute);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow)}
+h1{font-size:18px;margin:0 0 4px;letter-spacing:-.01em}
+p{margin:0 0 16px;color:var(--mute);font-size:14px}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;margin-bottom:14px}
+input{font:inherit;font-weight:400;font-size:15px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 13px;width:100%}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--card)}
+#code{letter-spacing:.2em;text-transform:uppercase;font-family:ui-monospace,Menlo,Consolas,monospace;text-align:center;font-size:18px}
+button{font:inherit;font-weight:600;width:100%;color:var(--accent-ink);background:var(--accent);border:0;border-radius:10px;padding:11px;cursor:pointer;margin-top:4px}
+button:disabled{opacity:.5;cursor:default}
+.err{color:var(--bad);font-size:13.5px;min-height:20px;margin:10px 0 0}
+.hint{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--mute);margin-bottom:14px}
+.hint code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--ink);font-size:12.5px;word-break:break-all}
+[hidden]{display:none!important}
+.langrow{display:flex;justify-content:flex-end;margin-bottom:12px}
+.langsel{font:inherit;font-weight:600;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 10px;cursor:pointer}
+</style>
+</head>
+<body data-mode="__MODE__">
+<div class="wrap">
+  <div class="langrow"><select id="lang" class="langsel" aria-label="Language" data-i18n-aria="lang.aria"><option value="en">EN</option><option value="de">DE</option></select></div>
+  <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="12,3.5 14.6,9.1 20.7,9.8 16.2,13.9 17.4,20 12,17 6.6,20 7.8,13.9 3.3,9.8 9.4,9.1"/></svg></div><div><b>stasiscore-afk</b><span><span data-i18n="tagline">Collecting stars – around the clock</span></span></div></div>
+
+  <form class="card" id="login" hidden>
+    <h1><span data-i18n="login.h1">Sign in</span></h1><p><span data-i18n="login.sub">Please enter your password.</span></p>
+    <label><span data-i18n="pw">Password</span><input type="password" id="lpw" autocomplete="current-password" required autofocus></label>
+    <button><span data-i18n="login.h1">Sign in</span></button><div class="err" id="lerr" role="alert"></div>
+  </form>
+
+  <form class="card" id="setup" hidden>
+    <h1><span data-i18n="setup.h1">Welcome! Setup</span></h1><p><span data-i18n="setup.sub">Choose a password for your web interface. You will configure everything else here afterwards.</span></p>
+    <div class="hint"><span data-i18n="hint.pre">The</span> <b><span data-i18n="hint.code">Setup code</span></b> <span data-i18n="hint.post">is shown at the end of the installation in the terminal. Retrievable later with:</span><br><code><span data-i18n="cmd">sudo cat /opt/stasiscore-afk/data/setup-code.txt</span></code></div>
+    <label><span data-i18n="hint.code">Setup code</span><input id="code" autocomplete="off" maxlength="9" placeholder="XXXX-XXXX" data-i18n-ph="ph.code" required></label>
+    <label><span data-i18n="pw.new">New password (at least 10 characters)</span><input type="password" id="spw" autocomplete="new-password" minlength="10" required></label>
+    <label><span data-i18n="pw.repeat">Repeat password</span><input type="password" id="spw2" autocomplete="new-password" minlength="10" required></label>
+    <button><span data-i18n="setup.go">Set password</span></button><div class="err" id="serr" role="alert"></div>
+  </form>
+</div>
+
+<script nonce="__NONCE__">
+const $ = s => document.querySelector(s);
+const I18N = {
+ "en": {
+  "tagline": "Collecting stars – around the clock",
+  "login.h1": "Sign in",
+  "login.sub": "Please enter your password.",
+  "pw": "Password",
+  "setup.h1": "Welcome! Setup",
+  "setup.sub": "Choose a password for your web interface. You will configure everything else here afterwards.",
+  "hint.pre": "The",
+  "hint.code": "Setup code",
+  "hint.post": "is shown at the end of the installation in the terminal. Retrievable later with:",
+  "cmd": "sudo cat /opt/stasiscore-afk/data/setup-code.txt",
+  "ph.code": "XXXX-XXXX",
+  "pw.new": "New password (at least 10 characters)",
+  "pw.repeat": "Repeat password",
+  "setup.go": "Set password",
+  "login.btn": "Sign in",
+  "login.title": "stasiscore-afk – Sign in",
+  "pwMismatch": "The two passwords do not match.",
+  "errPrefix": "Error",
+  "lang.aria": "Language"
+ },
+ "de": {
+  "tagline": "Stars sammeln – rund um die Uhr",
+  "login.h1": "Anmelden",
+  "login.sub": "Bitte gib dein Passwort ein.",
+  "pw": "Passwort",
+  "setup.h1": "Willkommen! Einrichtung",
+  "setup.sub": "Wähle ein Passwort für dein Web-Interface. Alles Weitere stellst du danach hier ein.",
+  "hint.pre": "Den",
+  "hint.code": "Einrichtungs-Code",
+  "hint.post": "findest du am Ende der Installation im Terminal. Später abrufbar mit:",
+  "cmd": "sudo cat /opt/stasiscore-afk/data/setup-code.txt",
+  "ph.code": "XXXX-XXXX",
+  "pw.new": "Neues Passwort (mindestens 10 Zeichen)",
+  "pw.repeat": "Passwort wiederholen",
+  "setup.go": "Passwort festlegen",
+  "login.btn": "Anmelden",
+  "login.title": "stasiscore-afk – Anmeldung",
+  "pwMismatch": "Die beiden Passwörter sind nicht gleich.",
+  "errPrefix": "Fehler",
+  "lang.aria": "Sprache"
+ }
+};
+const LS_KEY = 'stasiscore-lang';   // same key as the main page
+let lang = 'en';   // default: English
+try { const v = localStorage.getItem(LS_KEY); if (v === 'de' || v === 'en') lang = v; } catch { /* storage unavailable */ }
+const t = (k, p = {}) => String(I18N[lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => p[n] ?? '');
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = t('login.title');
+  document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(e => { e.placeholder = t(e.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.i18nAria)); });
+  $('#lang').value = lang;
+}
+
+const mode = document.body.dataset.mode;
+$(mode === 'setup' ? '#setup' : '#login').hidden = false;
+if (mode === 'setup') $('#code').focus();
+async function post(path, body, errEl, btn) {
+  errEl.textContent = ''; btn.disabled = true;
+  try {
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'X-Requested-With': 'afk-panel', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t('errPrefix') + ' ' + r.status);
+    location.replace('/');
+  } catch (e) { errEl.textContent = e.message; btn.disabled = false; }
+}
+$('#login').onsubmit = e => { e.preventDefault(); post('login', { password: $('#lpw').value }, $('#lerr'), e.submitter || $('#login button')); };
+$('#setup').onsubmit = e => {
+  e.preventDefault();
+  if ($('#spw').value !== $('#spw2').value) { $('#serr').textContent = t('pwMismatch'); return; }
+  post('setup', { code: $('#code').value, password: $('#spw').value }, $('#serr'), $('#setup button'));
+};
+$('#lang').onchange = e => { lang = e.target.value === 'de' ? 'de' : 'en'; try { localStorage.setItem(LS_KEY, lang); } catch { /* storage unavailable */ } applyLang(); };
+applyLang();
+</script>
+</body>
+</html>

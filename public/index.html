@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>stasiscore-afk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpolygon points='12,4 14.4,9.2 20,9.9 15.8,13.7 17,19.2 12,16.4 7,19.2 8.2,13.7 4,9.9 9.6,9.2' fill='%23fff'/%3E%3C/svg%3E">
+<style nonce="__NONCE__">
+:root{
+  --bg:#f3f4f7;--card:#fff;--ink:#14171c;--mute:#6a7280;--line:#e4e7ec;--soft:#f6f7f9;--accent:#4f46e5;--accent-ink:#fff;
+  --ok:#16a34a;--warn:#d97706;--bad:#dc2626;--shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px -12px rgba(16,24,40,.12);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0d0f13;--card:#15181d;--ink:#eceef2;--mute:#8d95a3;--line:#252a33;--soft:#1b1f26;--accent:#7c83ff;--accent-ink:#0d0f13;
+  --ok:#34d399;--warn:#fbbf24;--bad:#f87171;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6)}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased}
+.app{max-width:1120px;margin:0 auto;padding:20px 16px 28px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;flex:1;min-width:200px}
+.logo{width:38px;height:38px;border-radius:11px;background:var(--accent);display:grid;place-items:center;flex:none}
+.logo svg{width:22px;height:22px;fill:var(--accent-ink)}
+.brand b{display:block;font-size:17px;letter-spacing:-.01em;line-height:1.2}
+.brand span{color:var(--mute);font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600;box-shadow:var(--shadow)}
+.chip i,.dot{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+.ok{--c:var(--ok)}.warn{--c:var(--warn)}.bad{--c:var(--bad)}
+.chip.ok i,.chip.warn i,.chip.bad i{background:var(--c)}
+.grid{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+h2{font-size:14px;margin:0;font-weight:650;letter-spacing:.01em;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.stack{display:flex;flex-direction:column;gap:16px}
+.notice{margin-bottom:16px;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--warn) 14%,var(--card));border:1px solid color-mix(in srgb,var(--warn) 50%,var(--line))}
+.notice b{font-size:17px;letter-spacing:.08em;user-select:all}
+/* Status */
+.state{display:flex;gap:14px;align-items:center}
+.ring{width:52px;height:52px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--soft);border:2px solid var(--line)}
+.ring::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--mute)}
+.ring.ok,.ring.warn,.ring.bad{border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.ring.ok::after,.ring.warn::after,.ring.bad::after{background:var(--c)}
+.ring.ok{animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 35%,transparent)}50%{box-shadow:0 0 0 9px transparent}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#afkMain{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+.sub{color:var(--mute);font-size:13px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sw{padding:14px 0;margin-top:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sw b{font-size:15px}.sw small{display:block;color:var(--mute);font-size:12.5px}
+.tog{all:unset;box-sizing:border-box;cursor:pointer;width:50px;height:30px;border-radius:999px;background:var(--line);position:relative;transition:background .2s;flex:none}
+.tog span{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.tog[aria-checked=true]{background:var(--ok)}.tog[aria-checked=true] span{transform:translateX(20px)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btns{display:flex;gap:8px 12px;flex-wrap:wrap;margin-top:14px}
+.b{display:inline-flex;align-items:center;gap:6px}
+button.btn{font:inherit;font-weight:600;font-size:14px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;transition:border-color .15s,background .15s}
+button.btn:hover:not(:disabled){border-color:var(--mute)}
+button.btn:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.pri:hover:not(:disabled){filter:brightness(1.08);border-color:var(--accent)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:16px 0 0;font-size:13.5px}
+dt{color:var(--mute)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.meter{height:6px;border-radius:3px;background:var(--soft);border:1px solid var(--line);overflow:hidden;margin-top:5px}
+.meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.meter.food i{background:var(--warn)}
+/* Konsole */
+.con{padding:0;overflow:hidden;display:flex;flex-direction:column;height:min(640px,calc(100dvh - 190px));min-height:420px}
+@media (max-width:860px){.con{height:70dvh}}
+.ch{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ch h2{flex:1}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg button{font:inherit;font-size:13px;border:0;background:none;color:var(--mute);padding:3px 11px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:600}
+.lnk{font:inherit;font-size:13px;border:0;background:none;color:var(--mute);cursor:pointer;padding:3px 6px}.lnk:hover{color:var(--ink)}
+#log{flex:1;overflow:auto;padding:10px 16px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}
+.l{display:grid;grid-template-columns:auto 1fr;gap:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.l time{color:var(--mute);font-size:12px;padding-top:1px}
+.l.sys{color:var(--accent)}.l.warn{color:var(--warn)}.l.err{color:var(--bad)}.l.out{color:var(--ok)}
+#log[data-f=chat] .l:not(.chat),#log[data-f=sys] .l.chat{display:none}
+.empty{color:var(--mute);text-align:center;padding:40px 0;font-family:system-ui,sans-serif}
+#f{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);background:var(--card)}
+#msg{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:9px 13px}
+#msg:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--card)}
+/* Einstellungen */
+.set{margin-top:16px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:14px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mute)}
+label.f .lb{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)}
+label.f input,label.f select{font:inherit;font-size:14px;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:8px 11px;width:100%;min-width:0}
+label.f input:focus,label.f select:focus{outline:2px solid var(--accent);outline-offset:-1px;background:var(--card)}
+label.chk{flex-direction:row;align-items:center;gap:10px}label.chk input{width:auto}
+details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none}summary::-webkit-details-marker{display:none}
+summary::before{content:"›";display:inline-block;margin-right:8px;transition:transform .15s;color:var(--mute)}
+details[open] summary::before{transform:rotate(90deg)}
+.save{display:flex;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap}
+.danger{color:var(--bad)!important}
+/* Info-Symbol */
+.i{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1.5px solid var(--mute);color:var(--mute);font:700 11px/1 system-ui,sans-serif;cursor:help;flex:none;user-select:none;vertical-align:middle}
+.i:hover,.i:focus-visible{border-color:var(--accent);color:var(--accent)}
+#tip{position:fixed;z-index:50;max-width:290px;padding:9px 12px;border-radius:10px;background:#1c2028;color:#f1f3f7;font-size:13px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.35);
+  opacity:0;pointer-events:none;transition:opacity .12s;left:0;top:0;font-weight:400;letter-spacing:0;text-transform:none}
+#tip.on{opacity:1}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:all .2s;z-index:60;max-width:90vw}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.mt14{margin-top:14px}dl.mt10{margin-top:10px}[hidden]{display:none!important}
+.welcome{margin-bottom:16px;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.welcome p.sub{margin:6px 0 0}
+.welcome label.chk{margin-top:14px}
+.upd{margin-top:16px}.upd .row2{display:flex;gap:10px 12px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.updbox{margin-top:14px;padding:14px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+.updbox b{font-size:15px}.updbox .sub{margin:4px 0 0;overflow-wrap:anywhere}.updbox code{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
+.updbox .row2{margin-top:12px}
+.masterrow{display:flex;gap:10px;align-items:center;margin-top:14px}
+.masterrow .big{flex:1;padding:14px;font-size:17px;border-radius:12px}
+button.btn.stop{background:var(--bad);border-color:var(--bad);color:#fff}
+button.btn.stop:hover:not(:disabled){filter:brightness(1.08);border-color:var(--bad)}
+.fp{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
+
+.pw{margin-top:14px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;color:var(--mute);font-size:13px;flex-wrap:wrap}
+footer a{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:600;padding:7px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);transition:border-color .15s,color .15s}
+footer a:hover{border-color:#5865f2;color:#5865f2}
+footer a svg{width:19px;height:19px;fill:#5865f2}
+.langsel{font:inherit;font-weight:600;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 10px;box-shadow:var(--shadow);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="12,3.5 14.6,9.1 20.7,9.8 16.2,13.9 17.4,20 12,17 6.6,20 7.8,13.9 3.3,9.8 9.4,9.1"/></svg></div>
+    <div><b>stasiscore-afk</b><span><span data-i18n="tagline">Collecting stars – around the clock</span></span></div>
+  </div>
+  <div class="chip" id="chip"><i></i><span id="chipTxt"><span data-i18n="chip.connecting">Connecting to panel …</span></span></div>
+  <select id="lang" class="langsel" aria-label="Language" data-i18n-aria="lang.aria"><option value="en">EN</option><option value="de">DE</option></select>
+  <button class="btn" id="bSignout" type="button"><span data-i18n="signout">Sign out</span></button>
+</header>
+
+<div id="banner" class="notice" hidden></div>
+<div id="insecure" class="notice" hidden><b><span data-i18n="insecure.b">Not encrypted:</span></b> <span data-i18n="insecure.t">This page runs over HTTP, so your password could be read on your home network. Run the installer again to enable HTTPS.</span></div>
+
+<section class="card welcome" id="welcome" hidden>
+  <h2><span data-i18n="welcome.title">Welcome – ready in a minute</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="welcome.tip">i</span></h2>
+  <p class="sub"><span data-i18n="welcome.sub">Enter server and account – the client does the rest.</span></p>
+  <div class="fields">
+    <label class="f"><span class="lb"><span data-i18n="w.host">Server address</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="w.host.tip">i</span></span><input id="wHost" placeholder="play.example.com" data-i18n-ph="w.host.ph" autocomplete="off"></label>
+    <label class="f"><span class="lb"><span data-i18n="w.user">Microsoft email</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="w.user.tip">i</span></span><input id="wUser" type="email" placeholder="name@example.com" data-i18n-ph="w.user.ph" autocomplete="off"></label>
+    <label class="f"><span class="lb"><span data-i18n="w.lobby">Lobby command (optional)</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="w.lobby.tip">i</span></span><input id="wLobby" placeholder="e.g. /server smp" data-i18n-ph="w.lobby.ph" autocomplete="off"></label>
+  </div>
+  <label class="f chk"><input type="checkbox" id="wAfk" checked><span class="lb"><span data-i18n="w.afk">Enable auto-AFK right away</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="w.afk.tip">i</span></span></label>
+  <div class="save"><button type="button" class="btn pri" id="wGo"><span data-i18n="w.go">Save &amp; connect</span></button></div>
+</section>
+
+<div class="grid">
+  <div class="stack">
+    <section class="card">
+      <div class="row"><h2><span data-i18n="afk.title">AFK status</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="afk.tip">i</span></h2></div>
+      <div class="state mt14">
+        <div class="ring" id="ring"></div>
+        <div><div id="afkMain">–</div><div class="sub" id="afkSub">&nbsp;</div></div>
+      </div>
+
+      <div class="masterrow">
+        <button class="btn pri big" id="bMaster" type="button"><span data-i18n="master.start">▶ Start</span></button>
+        <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="master.tip">i</span>
+      </div>
+
+      <div class="row sw">
+        <div><b><span data-i18n="sw.title">Auto-AFK</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sw.tip">i</span></b><small id="swTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="sw" role="switch" aria-checked="false" aria-label="Auto-AFK"><span></span></button>
+      </div>
+
+      <div class="btns">
+        <span class="b"><button class="btn pri" id="bc"><span data-i18n="btn.connect">Connect</span></button><span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="btn.connect.tip">i</span></span>
+        <span class="b"><button class="btn" id="bd"><span data-i18n="btn.disconnect">Disconnect</span></button><span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="btn.disconnect.tip">i</span></span>
+        <span class="b"><button class="btn" id="br"><span data-i18n="btn.rerun">Restart sequence</span></button><span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="btn.rerun.tip">i</span></span>
+      </div>
+
+      <dl>
+        <dt><span data-i18n="dt.account">Account</span></dt><dd id="fUser">–</dd>
+        <dt><span data-i18n="dt.server">Server</span></dt><dd id="fServer">–</dd>
+        <dt><span data-i18n="dt.version">Version</span></dt><dd id="fVer">–</dd>
+        <dt><span data-i18n="dt.position">Position</span></dt><dd id="fPos">–</dd>
+        <dt><span data-i18n="dt.uptime">Online since</span></dt><dd id="fUp">–</dd>
+        <dt><span data-i18n="dt.kick">Last kick</span></dt><dd id="fKick">–</dd>
+        <dt><span data-i18n="dt.health">Health</span></dt><dd id="fHp">–</dd>
+      </dl>
+      <div class="meter"><i id="hpBar"></i></div>
+      <dl class="mt10"><dt><span data-i18n="dt.food">Hunger</span></dt><dd id="fFood">–</dd></dl>
+      <div class="meter food"><i id="foodBar"></i></div>
+    </section>
+  </div>
+
+  <section class="card con">
+    <div class="ch">
+      <h2><span data-i18n="chat.title">Live chat</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="chat.tip">i</span></h2>
+      <div class="seg" role="group" aria-label="Filter" data-i18n-aria="chat.filter">
+        <button data-f="all" aria-pressed="true"><span data-i18n="chat.all">All</span></button><button data-f="chat" aria-pressed="false"><span data-i18n="chat.chat">Chat</span></button><button data-f="sys" aria-pressed="false"><span data-i18n="chat.system">System</span></button>
+      </div>
+      <button class="lnk" id="bClear" title="Clear display" data-i18n-title="chat.clear.title"><span data-i18n="chat.clear">Clear</span></button>
+    </div>
+    <div id="log" data-f="all" role="log" aria-live="off"></div>
+    <form id="f" autocomplete="off">
+      <input id="msg" maxlength="256" placeholder="Message or /command …" data-i18n-ph="chat.ph" aria-label="Message or command" data-i18n-aria="chat.aria">
+      <button class="btn pri" id="bs"><span data-i18n="chat.send">Send</span></button>
+    </form>
+  </section>
+</div>
+
+<form class="card set" id="cf">
+  <h2><span data-i18n="set.title">Settings</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="set.tip">i</span></h2>
+  <div class="fields" id="q"></div>
+  <details><summary><span data-i18n="set.all">All settings</span></summary>
+    <div class="fields" id="all"></div>
+    <h2 class="pw"><span data-i18n="pw.title">Change password</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="pw.tip">i</span></h2>
+    <div class="fields">
+      <label class="f"><span class="lb"><span data-i18n="pw.cur">Current password</span></span><input type="password" id="pwCur" autocomplete="current-password"></label>
+      <label class="f"><span class="lb"><span data-i18n="pw.new">New password</span></span><input type="password" id="pwNew" autocomplete="new-password"></label>
+    </div>
+    <div class="save"><button type="button" class="btn" id="bPw"><span data-i18n="pw.title">Change password</span></button></div>
+    <div class="save"><button type="button" class="btn danger" id="bOut"><span data-i18n="ms.forget">Delete saved login</span></button>
+      <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ms.forget.tip">i</span></div>
+  </details>
+  <div class="save"><button class="btn pri"><span data-i18n="set.save">Save</span></button></div>
+</form>
+
+<section class="card upd" id="upd">
+  <h2><span data-i18n="upd.title">Updates</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="upd.tip">i</span></h2>
+  <p class="sub" id="appVer"><span data-i18n="upd.ver">Installed version: –</span></p>
+  <div class="row2">
+    <input type="file" id="updFile" hidden>
+    <span class="b"><button type="button" class="btn pri" id="bUpdFile"><span data-i18n="upd.choose">Select update file …</span></button><span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="upd.choose.tip">i</span></span>
+    <span class="b" id="rbWrap" hidden><button type="button" class="btn" id="bRollback"><span data-i18n="upd.rollback">Previous version</span></button><span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="upd.rollback.tip">i</span></span>
+  </div>
+  <div class="updbox" id="updBox" hidden>
+    <b id="updTitle"></b>
+    <p class="sub" id="updNotes"></p>
+    <p class="sub"><span data-i18n="upd.sig">Signature: valid ✓ · Checksum (SHA-256):</span> <code id="updSha"></code></p>
+    <div class="row2"><button type="button" class="btn pri" id="bUpdGo"><span data-i18n="upd.install">Install now</span></button><button type="button" class="btn" id="bUpdNo"><span data-i18n="upd.cancel">Cancel</span></button></div>
+  </div>
+  <p class="sub"><span data-i18n="upd.key">Update key:</span> <span class="fp" id="keyFp">–</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="upd.key.tip">i</span></p>
+</section>
+
+<footer>
+  <a href="https://discord.gg/cjgpWxYDbe" target="_blank" rel="noopener noreferrer" aria-label="Join the Discord server" data-i18n-aria="discord.aria">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
+    <span data-i18n="discord">Join Discord</span>
+  </a>
+  <span><span id="ver"><span data-i18n="dt.version">Version</span></span> <span data-i18n="foot.pi">· Pi status:</span> <span id="sys">–</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="foot.pi.tip">i</span></span>
+</footer>
+</div>
+
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status"></div>
+
+<script nonce="__NONCE__">
+const $ = s => document.querySelector(s);
+const I18N = {
+ "en": {
+  "tagline": "Collecting stars – around the clock",
+  "chip.connecting": "Connecting to panel …",
+  "signout": "Sign out",
+  "insecure.b": "Not encrypted:",
+  "insecure.t": "This page runs over HTTP, so your password could be read on your home network. Run the installer again to enable HTTPS.",
+  "welcome.title": "Welcome – ready in a minute",
+  "welcome.tip": "Just enter server and account. The client then connects, you enter a Microsoft code the first time, and auto-AFK does the rest.",
+  "welcome.sub": "Enter server and account – the client does the rest.",
+  "w.host": "Server address",
+  "w.host.tip": "Address of the Minecraft server, e.g. play.example.com. A port can be appended with a colon (play.example.com:25565).",
+  "w.host.ph": "play.example.com",
+  "w.user": "Microsoft email",
+  "w.user.tip": "The email of your Minecraft account. The password is never requested – you sign in once on the Microsoft page using a code.",
+  "w.user.ph": "name@example.com",
+  "w.lobby": "Lobby command (optional)",
+  "w.lobby.tip": "Only needed if you land in a lobby first when joining – e.g. /server smp. Sent before /afk.",
+  "w.lobby.ph": "e.g. /server smp",
+  "w.afk": "Enable auto-AFK right away",
+  "w.afk.tip": "After joining, /afk is sent automatically. You can change this any time later with the switch.",
+  "w.go": "Save & connect",
+  "afk.title": "AFK status",
+  "afk.tip": "Shows whether the client is really in AFK state: after the /afk command its position must stay unchanged for a while. If the server later changes position or world (e.g. lobby, restart, kick), the sequence restarts automatically.",
+  "master.start": "▶ Start",
+  "master.tip": "Main switch. Start: connects to the server and turns auto-AFK on. Stop: disconnects, turns auto-AFK off and does not reconnect by itself, even after the Pi restarts – until you tap Start again.",
+  "sw.title": "Auto-AFK",
+  "sw.tip": "Turns the automation on: after every join (also after restart, kick or lobby switch) the client waits briefly, optionally runs the lobby command and then sends /afk. After that it never moves again.",
+  "sw.init": "Off",
+  "btn.connect": "Connect",
+  "btn.connect.tip": "Connects to the server. If the connection drops, the client reconnects automatically – until you click \"Disconnect\".",
+  "btn.disconnect": "Disconnect",
+  "btn.disconnect.tip": "Disconnects and stops automatic reconnecting.",
+  "btn.rerun": "Restart sequence",
+  "btn.rerun.tip": "Runs the delay, lobby command and /afk once more right away – handy if you lost the AFK state. Only possible when auto-AFK is on and the client is in the game.",
+  "dt.account": "Account",
+  "dt.server": "Server",
+  "dt.version": "Version",
+  "dt.position": "Position",
+  "dt.uptime": "Online since",
+  "dt.kick": "Last kick",
+  "dt.health": "Health",
+  "dt.food": "Hunger",
+  "chat.title": "Live chat",
+  "chat.tip": "Shows chat and system messages from the server live. Everything you type below is sent – input starting with / is a command (e.g. /afk).",
+  "chat.filter": "Filter",
+  "chat.all": "All",
+  "chat.chat": "Chat",
+  "chat.system": "System",
+  "chat.clear.title": "Clear display",
+  "chat.clear": "Clear",
+  "chat.ph": "Message or /command …",
+  "chat.aria": "Message or command",
+  "chat.send": "Send",
+  "set.title": "Settings",
+  "set.tip": "The most important values are at the top. More options are under \"All settings\". Click \"Save\" to apply them.",
+  "set.all": "All settings",
+  "pw.title": "Change password",
+  "pw.tip": "Sets a new password (at least 10 characters). All other signed-in devices are signed out.",
+  "pw.cur": "Current password",
+  "pw.new": "New password",
+  "ms.forget": "Delete saved login",
+  "ms.forget.tip": "Deletes the saved Microsoft login. The next time you connect you have to sign in once again – useful for switching accounts.",
+  "set.save": "Save",
+  "upd.title": "Updates",
+  "upd.tip": "Installs a new program version. Only updates that are digitally signed (by the publisher) are accepted. Your settings, login and password are kept. If something goes wrong, the client switches back to the previous version by itself.",
+  "upd.ver": "Installed version: –",
+  "upd.choose": "Select update file …",
+  "upd.choose.tip": "Choose the update file (ends in .tgz) from your phone or PC. It is checked first – signature, content and version. It is only installed once you confirm.",
+  "upd.rollback": "Previous version",
+  "upd.rollback.tip": "Switches back to the version before the last update. Useful if something no longer works as before after an update.",
+  "upd.sig": "Signature: valid ✓ · Checksum (SHA-256):",
+  "upd.install": "Install now",
+  "upd.cancel": "Cancel",
+  "upd.key": "Update key:",
+  "upd.key.tip": "Fingerprint of the key that updates must be signed with. It only changes if you run the installer again. An update with a different signature is rejected.",
+  "discord.aria": "Join the Discord server",
+  "discord": "Join Discord",
+  "foot.pi": "· Pi status:",
+  "foot.pi.tip": "Memory this client currently uses and the CPU temperature of the Raspberry Pi.",
+  "f.afk.joinDelaySec": "Delay before /afk (sec.)",
+  "f.afk.joinDelaySec.tip": "How long the client waits after joining so the server has loaded everything before the first command is sent. Recommended: 3–5 seconds.",
+  "f.afk.lobbyCommand": "Lobby command (optional)",
+  "f.afk.lobbyCommand.tip": "Sent before /afk if you land in a lobby first when joining – e.g. /server smp. Leave empty if you do not land in a lobby.",
+  "f.afk.lobbyCommand.ph": "e.g. /server smp",
+  "f.reconnect.delaySec": "Reconnect pause (sec.)",
+  "f.reconnect.delaySec.tip": "How long the client waits after a connection loss or server restart before trying again. This repeats until it works.",
+  "f.server.host": "Server address",
+  "f.server.host.tip": "Address of the Minecraft server, e.g. play.example.com – without port.",
+  "f.server.host.ph": "play.example.com",
+  "f.server.port": "Port",
+  "f.server.port.tip": "Server port. Almost always 25565.",
+  "f.server.version": "Minecraft version",
+  "f.server.version.tip": "Leave empty for automatic detection. Only enter a value if detection fails (e.g. 1.21.4).",
+  "f.server.version.ph": "empty = automatic",
+  "f.account.auth": "Login type",
+  "f.account.auth.tip": "\"microsoft\" for normal accounts (log in once with a code, it is saved). \"offline\" only for servers without account verification.",
+  "f.account.username": "Microsoft email / name",
+  "f.account.username.tip": "The email of your Microsoft account – or, with \"offline\", the desired player name. Also serves as the key for the saved login.",
+  "f.account.username.ph": "name@example.com",
+  "f.afk.command": "AFK command",
+  "f.afk.command.tip": "The command that takes you to the AFK area or starts AFK mode. Default: /afk",
+  "f.afk.lobbyWaitSec": "Max. wait for server switch (sec.)",
+  "f.afk.lobbyWaitSec.tip": "How long the client waits for the server switch after the lobby command before sending /afk anyway.",
+  "f.afk.stableSec": "Position calm for … sec. = \"in AFK\"",
+  "f.afk.stableSec.tip": "If the position stays unchanged this long after /afk, the client counts as really being in AFK state.",
+  "f.afk.moveThreshold": "AFK lost beyond deviation (blocks)",
+  "f.afk.moveThreshold.tip": "If the server moves the client further than this many blocks from the AFK point, AFK counts as lost and the sequence restarts.",
+  "f.afk.graceSec": "Grace period after AFK start (sec.)",
+  "f.afk.graceSec.tip": "During this time after AFK start, late teleports still count as part of the sequence – not as a loss.",
+  "f.afk.enterTimeoutSec": "Timeout when entering (sec.)",
+  "f.afk.enterTimeoutSec.tip": "If AFK state is not reached in this time, it counts as a failed attempt and the sequence is repeated.",
+  "f.afk.maxAttempts": "Max. attempts before 5 min pause",
+  "f.afk.maxAttempts.tip": "If the sequence fails this many times in a row, the client pauses for 5 minutes instead of flooding the server with commands.",
+  "f.afk.confirmText": "Confirmation text (optional)",
+  "f.afk.confirmText.tip": "Optional: one or more text snippets (comma-separated) that appear in the server message after /afk. If set, AFK only counts as active once such a message arrived. Case-insensitive.",
+  "f.afk.confirmText.ph": "e.g. now afk, you are now afk",
+  "f.afk.lostText": "Kick-out text (optional)",
+  "f.afk.lostText.tip": "Optional: text snippets (comma-separated) from messages that mean \"AFK ended\" or \"back in the lobby\". Player chat (<Name> …) is never evaluated. Caution: words that are too generic can trigger falsely.",
+  "f.afk.lostText.ph": "empty = off",
+  "f.autoConnect": "Connect automatically on start",
+  "f.autoConnect.tip": "Connects to the server automatically after the Raspberry Pi or the service restarts.",
+  "f.web.lanOnly": "Only allow access from the home network",
+  "f.web.lanOnly.tip": "Recommended. The web interface is then only reachable from your local network (and VPN such as Tailscale) – never directly from the internet.",
+  "errPrefix": "Error",
+  "lang.aria": "Language",
+  "st.online": "Online",
+  "st.connecting": "Connecting …",
+  "st.waiting": "Reconnecting in {s} s",
+  "st.offline": "Disconnected",
+  "afk.active": "In /afk state",
+  "afk.activeSub": "for {d}",
+  "js.position": "position",
+  "afk.entering": "Entering AFK …",
+  "afk.enteringSub": "/afk sent – waiting for a calm position",
+  "afk.waiting": "Waiting before /afk",
+  "afk.waitingSub": "Delay after join is running",
+  "afk.lobby": "Lobby command running",
+  "afk.lobbySub": "Waiting for the server switch",
+  "afk.cooldown": "Paused",
+  "afk.cooldownSub": "Too many failed attempts – resuming in {s} s",
+  "afk.idle": "Not connected",
+  "afk.idleSub": "Starts automatically after joining",
+  "afk.off": "Auto-AFK is off",
+  "afk.offSub": "The client does nothing on its own",
+  "afk.attempt": " · Attempt {n}/{m}",
+  "sw.on": "On",
+  "sw.off": "Off",
+  "js.notSet": "not set",
+  "js.appVer": "Installed version: {v} ({s})",
+  "src.update": "update",
+  "src.bundled": "bundled",
+  "upd.same": "Version {v} – same version (repair of the program files)",
+  "upd.new": "Update to version {v} ready (installed: {c})",
+  "js.noNotes": "No notes.",
+  "msa.pre": "Microsoft sign-in required: open ",
+  "msa.mid": " and enter the code ",
+  "msa.post": ". Afterwards the client remembers the sign-in.",
+  "log.empty": "No messages yet.",
+  "js.panelDown": "Panel not reachable",
+  "js.confirmForget": "Really delete the saved Microsoft login?",
+  "js.loginDeleted": "Login deleted",
+  "js.pwChanged": "Password changed",
+  "js.confirmStop": "Stop? The client disconnects, auto-AFK is turned off and it will not reconnect by itself, not even after a restart.",
+  "js.restarting": "Restarting … the page will reload shortly.",
+  "js.restartChip": "Restarting …",
+  "js.restartSlow": "The restart is taking unusually long – please reload the page.",
+  "js.tooBig": "The file is too large for an update.",
+  "js.updChecked": "Update verified – please confirm.",
+  "js.confirmRollback": "Return to the previous program version? Your settings are kept.",
+  "js.needHostUser": "Please enter server address and Microsoft email.",
+  "js.connecting": "Connecting … a Microsoft code will appear shortly the first time.",
+  "js.saved": "Saved"
+ },
+ "de": {
+  "tagline": "Stars sammeln – rund um die Uhr",
+  "chip.connecting": "Verbinde mit Panel …",
+  "signout": "Abmelden",
+  "insecure.b": "Nicht verschlüsselt:",
+  "insecure.t": "Diese Seite läuft über HTTP, dein Passwort wäre im Heimnetz mitlesbar. Führe den Installer erneut aus, um HTTPS zu aktivieren.",
+  "welcome.title": "Willkommen – in einer Minute startklar",
+  "welcome.tip": "Trage nur Server und Konto ein. Danach verbindet sich der Client, du gibst beim ersten Mal einen Microsoft-Code ein, und Auto-AFK übernimmt den Rest.",
+  "welcome.sub": "Trage Server und Konto ein – den Rest erledigt der Client.",
+  "w.host": "Server-Adresse",
+  "w.host.tip": "Adresse des Minecraft-Servers, z. B. play.beispiel.de. Ein Port kann mit Doppelpunkt angehängt werden (play.beispiel.de:25565).",
+  "w.host.ph": "play.beispiel.de",
+  "w.user": "Microsoft-E-Mail",
+  "w.user.tip": "Die E-Mail deines Minecraft-Kontos. Das Passwort wird nie abgefragt – du meldest dich einmalig auf der Microsoft-Seite mit einem Code an.",
+  "w.user.ph": "name@beispiel.de",
+  "w.lobby": "Lobby-Befehl (optional)",
+  "w.lobby.tip": "Nur nötig, wenn du beim Join erst in einer Lobby landest – z. B. /server smp. Wird vor /afk gesendet.",
+  "w.lobby.ph": "z. B. /server smp",
+  "w.afk": "Auto-AFK sofort einschalten",
+  "w.afk.tip": "Nach dem Join wird automatisch /afk gesendet. Du kannst das später mit dem Schalter jederzeit ändern.",
+  "w.go": "Speichern & verbinden",
+  "afk.title": "AFK-Status",
+  "afk.tip": "Zeigt, ob der Client wirklich im AFK-Zustand ist: Nach dem Befehl /afk muss seine Position eine Weile unverändert bleiben. Ändert der Server später Position oder Welt (z. B. Lobby, Restart, Kick), startet der Ablauf automatisch neu.",
+  "master.start": "▶ Start",
+  "master.tip": "Hauptschalter. Start: verbindet mit dem Server und schaltet Auto-AFK ein. Stop: trennt, schaltet Auto-AFK aus und verbindet auch nach einem Neustart des Pi nicht mehr von selbst – bis du wieder auf Start tippst.",
+  "sw.title": "Auto-AFK",
+  "sw.tip": "Schaltet die Automatik ein: Nach jedem Join (auch nach Restart, Kick oder Lobby-Wechsel) wartet der Client kurz, führt optional den Lobby-Befehl aus und sendet dann /afk. Danach bewegt er sich nie mehr.",
+  "sw.init": "Aus",
+  "btn.connect": "Verbinden",
+  "btn.connect.tip": "Verbindet mit dem Server. Bricht die Verbindung ab, verbindet der Client automatisch neu – bis du auf „Trennen“ klickst.",
+  "btn.disconnect": "Trennen",
+  "btn.disconnect.tip": "Trennt die Verbindung und stoppt das automatische Neuverbinden.",
+  "btn.rerun": "Ablauf neu",
+  "btn.rerun.tip": "Führt Wartezeit, Lobby-Befehl und /afk sofort noch einmal aus – praktisch, wenn du den AFK-Status verloren hast. Nur möglich, wenn Auto-AFK an ist und der Client im Spiel steht.",
+  "dt.account": "Konto",
+  "dt.server": "Server",
+  "dt.version": "Version",
+  "dt.position": "Position",
+  "dt.uptime": "Online seit",
+  "dt.kick": "Letzter Kick",
+  "dt.health": "Gesundheit",
+  "dt.food": "Hunger",
+  "chat.title": "Live-Chat",
+  "chat.tip": "Zeigt Chat und Systemmeldungen des Servers live. Alles, was du unten eingibst, wird gesendet – Eingaben mit / als Befehl (z. B. /afk).",
+  "chat.filter": "Filter",
+  "chat.all": "Alles",
+  "chat.chat": "Chat",
+  "chat.system": "System",
+  "chat.clear.title": "Anzeige leeren",
+  "chat.clear": "Leeren",
+  "chat.ph": "Nachricht oder /befehl …",
+  "chat.aria": "Nachricht oder Befehl",
+  "chat.send": "Senden",
+  "set.title": "Einstellungen",
+  "set.tip": "Die wichtigsten Werte stehen oben. Weitere Optionen findest du unter „Alle Einstellungen“. Mit „Speichern“ werden sie übernommen.",
+  "set.all": "Alle Einstellungen",
+  "pw.title": "Passwort ändern",
+  "pw.tip": "Setzt ein neues Passwort (mindestens 10 Zeichen). Alle anderen angemeldeten Geräte werden dabei abgemeldet.",
+  "pw.cur": "Aktuelles Passwort",
+  "pw.new": "Neues Passwort",
+  "ms.forget": "Gespeicherte Anmeldung löschen",
+  "ms.forget.tip": "Löscht den gespeicherten Microsoft-Login. Beim nächsten Verbinden musst du dich einmal neu anmelden – nützlich zum Konto wechseln.",
+  "set.save": "Speichern",
+  "upd.title": "Updates",
+  "upd.tip": "Spielt eine neue Programmversion ein. Es werden nur Updates akzeptiert, die digital signiert sind (vom Herausgeber). Deine Einstellungen, dein Login und dein Passwort bleiben erhalten. Geht etwas schief, wechselt der Client selbst auf die vorherige Version zurück.",
+  "upd.ver": "Installierte Version: –",
+  "upd.choose": "Update-Datei auswählen …",
+  "upd.choose.tip": "Wähle die Update-Datei (endet auf .tgz) von deinem Handy oder PC. Sie wird zuerst geprüft – Signatur, Inhalt und Version. Installiert wird erst, wenn du bestätigst.",
+  "upd.rollback": "Vorherige Version",
+  "upd.rollback.tip": "Wechselt zurück zur Version vor dem letzten Update. Nützlich, wenn nach einem Update etwas nicht mehr so funktioniert wie vorher.",
+  "upd.sig": "Signatur: gültig ✓ · Prüfsumme (SHA-256):",
+  "upd.install": "Jetzt installieren",
+  "upd.cancel": "Abbrechen",
+  "upd.key": "Update-Schlüssel:",
+  "upd.key.tip": "Fingerabdruck des Schlüssels, mit dem Updates signiert sein müssen. Er ändert sich nur, wenn du den Installer neu ausführst. Ein Update mit anderer Signatur wird abgelehnt.",
+  "discord.aria": "Discord-Server beitreten",
+  "discord": "Discord beitreten",
+  "foot.pi": "· Pi-Status:",
+  "foot.pi.tip": "Arbeitsspeicher, den dieser Client gerade belegt, und die CPU-Temperatur des Raspberry Pi.",
+  "f.afk.joinDelaySec": "Wartezeit vor /afk (Sek.)",
+  "f.afk.joinDelaySec.tip": "So lange wartet der Client nach dem Join, damit der Server alles geladen hat, bevor der erste Befehl gesendet wird. Empfohlen: 3–5 Sekunden.",
+  "f.afk.lobbyCommand": "Lobby-Befehl (optional)",
+  "f.afk.lobbyCommand.tip": "Wird vor /afk gesendet, falls du beim Join zuerst in einer Lobby landest – z. B. /server smp. Leer lassen, wenn du nicht in einer Lobby landest.",
+  "f.afk.lobbyCommand.ph": "z. B. /server smp",
+  "f.reconnect.delaySec": "Reconnect-Pause (Sek.)",
+  "f.reconnect.delaySec.tip": "So lange wartet der Client nach einem Verbindungsabbruch oder Server-Restart, bevor er es erneut versucht. Das wiederholt sich, bis es klappt.",
+  "f.server.host": "Server-Adresse",
+  "f.server.host.tip": "Adresse des Minecraft-Servers, z. B. play.beispiel.de – ohne Port.",
+  "f.server.host.ph": "play.beispiel.de",
+  "f.server.port": "Port",
+  "f.server.port.tip": "Server-Port. Fast immer 25565.",
+  "f.server.version": "Minecraft-Version",
+  "f.server.version.tip": "Leer lassen für automatische Erkennung. Nur eintragen, wenn die Erkennung nicht klappt (z. B. 1.21.4).",
+  "f.server.version.ph": "leer = automatisch",
+  "f.account.auth": "Anmeldeart",
+  "f.account.auth.tip": "„microsoft“ für normale Accounts (Login einmalig per Code, wird gespeichert). „offline“ nur für Server ohne Account-Prüfung.",
+  "f.account.username": "Microsoft-E-Mail / Name",
+  "f.account.username.tip": "Die E-Mail deines Microsoft-Kontos – oder bei „offline“ der gewünschte Spielername. Dient auch als Schlüssel für den gespeicherten Login.",
+  "f.account.username.ph": "name@beispiel.de",
+  "f.afk.command": "AFK-Befehl",
+  "f.afk.command.tip": "Der Befehl, der in die AFK-Area bringt bzw. den AFK-Modus startet. Standard: /afk",
+  "f.afk.lobbyWaitSec": "Max. Wartezeit auf Server-Wechsel (Sek.)",
+  "f.afk.lobbyWaitSec.tip": "So lange wartet der Client nach dem Lobby-Befehl auf den Server-Wechsel, bevor er trotzdem /afk sendet.",
+  "f.afk.stableSec": "Position ruhig für … Sek. = „im AFK“",
+  "f.afk.stableSec.tip": "Bleibt die Position nach /afk so lange unverändert, gilt der Client als wirklich im AFK-Status.",
+  "f.afk.moveThreshold": "AFK verloren ab Abweichung (Blöcke)",
+  "f.afk.moveThreshold.tip": "Weicht der Server den Client um mehr als so viele Blöcke vom AFK-Punkt weg, gilt AFK als verloren und der Ablauf startet neu.",
+  "f.afk.graceSec": "Schonfrist nach AFK-Start (Sek.)",
+  "f.afk.graceSec.tip": "In dieser Zeit nach dem AFK-Start werden späte Teleports noch als Teil des Ablaufs gewertet – nicht als Verlust.",
+  "f.afk.enterTimeoutSec": "Timeout beim Betreten (Sek.)",
+  "f.afk.enterTimeoutSec.tip": "Wird der AFK-Status in dieser Zeit nicht erreicht, zählt es als Fehlversuch und der Ablauf wird wiederholt.",
+  "f.afk.maxAttempts": "Max. Versuche vor 5 Min. Pause",
+  "f.afk.maxAttempts.tip": "Schlägt der Ablauf so oft hintereinander fehl, pausiert der Client 5 Minuten, statt den Server mit Befehlen zu überfluten.",
+  "f.afk.confirmText": "Bestätigungs-Text (optional)",
+  "f.afk.confirmText.tip": "Optional: Ein oder mehrere Textbausteine (mit Komma getrennt), die in der Server-Meldung nach /afk vorkommen. Ist etwas eingetragen, gilt AFK erst als aktiv, wenn so eine Meldung kam. Groß-/Kleinschreibung egal.",
+  "f.afk.confirmText.ph": "z. B. now afk, bist jetzt afk",
+  "f.afk.lostText": "Rauswurf-Text (optional)",
+  "f.afk.lostText.tip": "Optional: Textbausteine (mit Komma getrennt) aus Meldungen, die bedeuten „AFK beendet“ oder „zurück in die Lobby“. Spielerchat (<Name> …) wird nie ausgewertet. Vorsicht: Zu allgemeine Wörter können fälschlich auslösen.",
+  "f.afk.lostText.ph": "leer = aus",
+  "f.autoConnect": "Beim Start automatisch verbinden",
+  "f.autoConnect.tip": "Verbindet nach Neustart des Raspberry Pi oder des Dienstes automatisch mit dem Server.",
+  "f.web.lanOnly": "Nur Zugriff aus dem Heimnetz erlauben",
+  "f.web.lanOnly.tip": "Empfohlen. Das Web-Interface ist dann nur aus deinem lokalen Netzwerk (und VPN wie Tailscale) erreichbar – nie direkt aus dem Internet.",
+  "errPrefix": "Fehler",
+  "lang.aria": "Sprache",
+  "st.online": "Online",
+  "st.connecting": "Verbindet …",
+  "st.waiting": "Neuverbindung in {s} s",
+  "st.offline": "Getrennt",
+  "afk.active": "Im /afk-Status",
+  "afk.activeSub": "seit {d}",
+  "js.position": "Position",
+  "afk.entering": "Betrete AFK …",
+  "afk.enteringSub": "/afk gesendet – warte auf ruhige Position",
+  "afk.waiting": "Wartet vor /afk",
+  "afk.waitingSub": "Wartezeit nach dem Join läuft",
+  "afk.lobby": "Lobby-Befehl läuft",
+  "afk.lobbySub": "Warte auf den Server-Wechsel",
+  "afk.cooldown": "Pausiert",
+  "afk.cooldownSub": "Zu viele Fehlversuche – weiter in {s} s",
+  "afk.idle": "Nicht verbunden",
+  "afk.idleSub": "Startet automatisch nach dem Join",
+  "afk.off": "Auto-AFK ist aus",
+  "afk.offSub": "Der Client tut nichts von selbst",
+  "afk.attempt": " · Versuch {n}/{m}",
+  "sw.on": "Eingeschaltet",
+  "sw.off": "Ausgeschaltet",
+  "js.notSet": "nicht gesetzt",
+  "js.appVer": "Installierte Version: {v} ({s})",
+  "src.update": "Update",
+  "src.bundled": "mitgeliefert",
+  "upd.same": "Version {v} – gleiche Version (Reparatur der Programmdateien)",
+  "upd.new": "Update auf Version {v} bereit (installiert: {c})",
+  "js.noNotes": "Keine Hinweise.",
+  "msa.pre": "Microsoft-Anmeldung nötig: Öffne ",
+  "msa.mid": " und gib den Code ",
+  "msa.post": " ein. Danach merkt sich der Client die Anmeldung.",
+  "log.empty": "Noch keine Nachrichten.",
+  "js.panelDown": "Panel nicht erreichbar",
+  "js.confirmForget": "Gespeicherte Microsoft-Anmeldung wirklich löschen?",
+  "js.loginDeleted": "Anmeldung gelöscht",
+  "js.pwChanged": "Passwort geändert",
+  "js.confirmStop": "Stoppen? Der Client trennt sich, Auto-AFK wird ausgeschaltet und er verbindet auch nach einem Neustart nicht mehr von selbst.",
+  "js.restarting": "Neustart läuft … die Seite lädt gleich neu.",
+  "js.restartChip": "Neustart …",
+  "js.restartSlow": "Der Neustart dauert ungewöhnlich lange – bitte Seite neu laden.",
+  "js.tooBig": "Die Datei ist zu groß für ein Update.",
+  "js.updChecked": "Update geprüft – bitte bestätigen.",
+  "js.confirmRollback": "Zur vorherigen Programmversion zurückkehren? Deine Einstellungen bleiben erhalten.",
+  "js.needHostUser": "Bitte Server-Adresse und Microsoft-E-Mail eintragen.",
+  "js.connecting": "Verbinde … beim ersten Mal erscheint gleich ein Microsoft-Code.",
+  "js.saved": "Gespeichert"
+ }
+};
+const LS_KEY = 'stasiscore-lang';
+let lang = 'en';   // default: English
+try { const v = localStorage.getItem(LS_KEY); if (v === 'de' || v === 'en') lang = v; } catch { /* storage unavailable */ }
+const t = (k, p = {}) => String(I18N[lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => p[n] ?? '');
+function applyLang() {   // updates all static texts in place – no state or input values are touched
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-tip]').forEach(e => { e.dataset.tip = t(e.dataset.i18nTip); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(e => { e.placeholder = t(e.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-title]').forEach(e => { e.title = t(e.dataset.i18nTitle); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.i18nAria)); });
+  $('#lang').value = lang;
+}
+
+const api = (p, b) => fetch('/api/' + p, { method: 'POST', headers: { 'X-Requested-With': 'afk-panel', 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) })
+  .then(r => r.json().catch(() => ({})).then(j => { if (r.status === 401 && !/passw/i.test(j.error || '')) { location.reload(); } if (!r.ok) throw new Error(j.error || (t('errPrefix') + ' ' + r.status)); return j; }));
+let toastT;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2800); }
+const act = (p, b) => api(p, b).catch(e => toast(e.message));
+let st = null, cfg = null;
+
+/* ---------- Info-Tooltips (Maus, Tastatur, Touch) ---------- */
+const tip = $('#tip'); let tipT;
+function showTip(el) {
+  tip.textContent = el.dataset.tip; tip.classList.add('on');
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = (r.top - h - 10 < 8 ? r.bottom + 10 : r.top - h - 10) + 'px';
+}
+const hideTip = () => tip.classList.remove('on');
+document.addEventListener('mouseover', e => { const el = e.target.closest('.i'); if (el) showTip(el); });
+document.addEventListener('mouseout', e => { if (e.target.closest('.i')) hideTip(); });
+document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('.i'); if (el) showTip(el); });
+document.addEventListener('focusout', hideTip);
+document.addEventListener('click', e => {
+  const el = e.target.closest('.i');
+  if (el) { e.preventDefault(); showTip(el); clearTimeout(tipT); tipT = setTimeout(hideTip, 5000); } else hideTip();
+}, true);
+addEventListener('scroll', hideTip, true);
+
+/* ---------- Anzeige ---------- */
+const up = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`; };
+function render() {
+  if (!st) return;
+  const on = st.state === 'online', a = st.afk, p = a.anchor;
+  const C = { online: [t('st.online'), 'ok'], connecting: [t('st.connecting'), 'warn'], waiting: [t('st.waiting', { s: st.reconnectIn ?? 0 }), 'warn'], offline: [t('st.offline'), 'bad'] }[st.state];
+  $('#chip').className = 'chip ' + C[1]; $('#chipTxt').textContent = C[0];
+  const M = {
+    active: [t('afk.active'), 'ok', t('afk.activeSub', { d: up(a.sinceSec) }) + (p ? ` · ${t('js.position')} ${p.x} ${p.y} ${p.z}` : '')],
+    entering: [t('afk.entering'), 'warn', t('afk.enteringSub')],
+    waiting: [t('afk.waiting'), 'warn', t('afk.waitingSub')],
+    lobby: [t('afk.lobby'), 'warn', t('afk.lobbySub')],
+    cooldown: [t('afk.cooldown'), 'bad', t('afk.cooldownSub', { s: a.cooldownIn ?? 0 })],
+    idle: [t('afk.idle'), '', t('afk.idleSub')],
+    off: [t('afk.off'), '', t('afk.offSub')]
+  }[a.phase] || ['–', '', ''];
+  $('#ring').className = 'ring ' + M[1];
+  $('#afkMain').textContent = M[0];
+  $('#afkSub').textContent = M[2] + (a.attempts ? t('afk.attempt', { n: a.attempts, m: a.max }) : '');
+  $('#sw').setAttribute('aria-checked', st.autoAfk); $('#swTxt').textContent = t(st.autoAfk ? 'sw.on' : 'sw.off');
+  $('#bc').disabled = on || st.state === 'connecting';
+  $('#bd').disabled = st.state === 'offline';
+  $('#br').disabled = !on || !st.autoAfk || ['waiting', 'lobby'].includes(a.phase);
+  $('#bs').disabled = !on;
+  $('#fUser').textContent = st.username || '–';
+  $('#fServer').textContent = st.server || t('js.notSet');
+  $('#fVer').textContent = st.version || '–';
+  $('#fPos').textContent = on && st.pos ? `${st.pos.x} ${st.pos.y} ${st.pos.z}` : '–';
+  $('#fUp').textContent = on ? up(st.uptime) : '–';
+  $('#fKick').textContent = st.lastKick || '–';
+  const hp = on ? st.health : null, fd = on ? st.food : null;
+  $('#fHp').textContent = hp != null ? `${Math.round(hp * 10) / 10} / 20` : '–';
+  $('#hpBar').style.width = hp != null ? Math.min(100, hp * 5) + '%' : '0';
+  $('#fFood').textContent = fd != null ? `${fd} / 20` : '–';
+  $('#foodBar').style.width = fd != null ? Math.min(100, fd * 5) + '%' : '0';
+  $('#sys').textContent = `${st.tempC != null ? st.tempC + ' °C · ' : ''}RAM ${st.memMB} MB`;
+  $('#insecure').hidden = !!st.secure;
+  const ap = st.app;
+  $('#appVer').textContent = t('js.appVer', { v: ap.version, s: t('src.' + ap.source) });
+  $('#keyFp').textContent = ap.keyFp;
+  $('#rbWrap').hidden = !ap.canRollback;
+  const u = ap.pending, box = $('#updBox');
+  box.hidden = !u;
+  if (u) {
+    $('#updTitle').textContent = u.same ? t('upd.same', { v: u.version }) : t('upd.new', { v: u.version, c: ap.version });
+    $('#updNotes').textContent = u.notes || t('js.noNotes');
+    $('#updSha').textContent = u.sha.slice(0, 16) + '…';
+    box.dataset.sha = u.sha;
+  }
+  const running = ['connecting', 'online', 'waiting'].includes(st.state);
+  const mb = $('#bMaster');
+  mb.textContent = running ? '■ Stop' : '▶ Start';
+  mb.classList.toggle('stop', running); mb.classList.toggle('pri', !running);
+  $('#ver').textContent = 'Version ' + st.app.version;
+  welcomeVis();
+  const b = $('#banner');
+  if (st.msa) {
+    b.hidden = false; b.textContent = '';
+    const a1 = document.createElement('a'); a1.textContent = st.msa.url; a1.target = '_blank'; a1.rel = 'noopener';
+    if (/^https:\/\//.test(st.msa.url)) a1.href = st.msa.url;
+    const c = document.createElement('b'); c.textContent = st.msa.code;
+    b.append(t('msa.pre'), a1, t('msa.mid'), c, t('msa.post'));
+  } else b.hidden = true;
+}
+
+/* ---------- Live-Log ---------- */
+const L = $('#log');
+function addLog(e) {
+  const emp = L.querySelector('.empty'); if (emp) emp.remove();
+  const near = L.scrollHeight - L.scrollTop - L.clientHeight < 70;
+  const d = document.createElement('div'); d.className = 'l ' + e.type;
+  const t = document.createElement('time'); t.textContent = new Date(e.t).toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB');
+  const s = document.createElement('span'); s.textContent = (e.type === 'out' ? '› ' : '') + e.text;
+  d.append(t, s); L.append(d);
+  while (L.childElementCount > 300) L.firstChild.remove();
+  if (near) L.scrollTop = L.scrollHeight;
+}
+function resetLog(list) {
+  L.textContent = '';
+  if (!list.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = t('log.empty'); L.append(e); }
+  list.forEach(addLog); L.scrollTop = L.scrollHeight;
+}
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  L.dataset.f = b.dataset.f; L.scrollTop = L.scrollHeight;
+});
+
+const es = new EventSource('/events');
+es.addEventListener('init', e => { const d = JSON.parse(e.data); st = d.status; cfg = d.config; resetLog(d.logs); render(); fill(); if (cfg.lang !== lang) api('lang', { lang }).catch(() => {}); });
+es.addEventListener('log', e => addLog(JSON.parse(e.data)));
+es.addEventListener('status', e => { st = JSON.parse(e.data); render(); });
+es.addEventListener('config', e => { cfg = JSON.parse(e.data); welcomeVis(); fill(); });
+es.onerror = () => {
+  $('#chip').className = 'chip bad'; $('#chipTxt').textContent = t('js.panelDown');
+  fetch('/session').then(r => { if (r.status === 401) location.reload(); }).catch(() => {});
+};
+
+/* ---------- Aktionen ---------- */
+$('#sw').onclick = () => act('afk', { enabled: !(st && st.autoAfk) });
+$('#bc').onclick = () => act('connect');
+$('#bd').onclick = () => act('disconnect');
+$('#br').onclick = () => act('afk/run');
+$('#bClear').onclick = () => act('clearlog');
+$('#bOut').onclick = () => confirm(t('js.confirmForget')) && act('forgetms').then(() => toast(t('js.loginDeleted')));
+$('#bSignout').onclick = () => api('signout').finally(() => location.reload());
+$('#bPw').onclick = async () => {
+  try { await api('password', { current: $('#pwCur').value, next: $('#pwNew').value }); $('#pwCur').value = $('#pwNew').value = ''; toast(t('js.pwChanged')); }
+  catch (e) { toast(e.message); }
+};
+$('#bMaster').onclick = () => {
+  const running = ['connecting', 'online', 'waiting'].includes(st && st.state);
+  if (running && !confirm(t('js.confirmStop'))) return;
+  act(running ? 'stop' : 'start');
+};
+async function waitRestart() {
+  toast(t('js.restarting'));
+  $('#chip').className = 'chip warn'; $('#chipTxt').textContent = t('js.restartChip');
+  await new Promise(r => setTimeout(r, 4500));
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch('/session', { cache: 'no-store' }); if (r.status === 200 || r.status === 401) return location.reload(); } catch { /* noch nicht wieder da */ }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  toast(t('js.restartSlow'));
+}
+$('#bUpdFile').onclick = () => $('#updFile').click();
+$('#updFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 3 * 1024 * 1024) return toast(t('js.tooBig'));
+  try {
+    const r = await fetch('/api/update/upload', { method: 'POST', headers: { 'X-Requested-With': 'afk-panel', 'Content-Type': 'application/octet-stream' }, body: f });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || t('errPrefix') + ' ' + r.status);
+    toast(t('js.updChecked'));
+  } catch (x) { toast(x.message); }
+};
+$('#bUpdNo').onclick = () => act('update/cancel');
+$('#bUpdGo').onclick = async () => { try { await api('update/apply', { sha: $('#updBox').dataset.sha }); waitRestart(); } catch (x) { toast(x.message); } };
+$('#bRollback').onclick = async () => {
+  if (!confirm(t('js.confirmRollback'))) return;
+  try { await api('update/rollback'); waitRestart(); } catch (x) { toast(x.message); }
+};
+function welcomeVis() { $('#welcome').hidden = !(cfg && !cfg.server.host); }
+$('#wGo').onclick = async () => {
+  const host = $('#wHost').value.trim(), user = $('#wUser').value.trim();
+  if (!host || !user) return toast(t('js.needHostUser'));
+  try {
+    await api('config', { server: { host }, account: { auth: 'microsoft', username: user }, afk: { lobbyCommand: $('#wLobby').value.trim() } });
+    if ($('#wAfk').checked) await api('afk', { enabled: true });
+    await api('connect');
+    toast(t('js.connecting'));
+  } catch (e) { toast(e.message); }
+};
+const hist = []; let hi = 0;
+$('#f').onsubmit = async e => {
+  e.preventDefault();
+  const i = $('#msg'), t = i.value.trim(); if (!t) return;
+  try { await api('send', { text: t }); hist.push(t); hi = hist.length; i.value = ''; } catch (x) { toast(x.message); }
+};
+$('#msg').onkeydown = e => {
+  if (e.key === 'ArrowUp' && hi > 0) { e.target.value = hist[--hi]; e.preventDefault(); }
+  if (e.key === 'ArrowDown' && hi < hist.length) { e.target.value = hist[++hi] || ''; e.preventDefault(); }
+};
+
+/* ---------- Einstellungen ---------- */
+// [path, type, quick?, has placeholder?] – labels/tips/placeholders come from the dictionary (keys f.<path>, f.<path>.tip, f.<path>.ph)
+const F = [
+  ["afk.joinDelaySec", "number", 1, 0],
+  ["afk.lobbyCommand", "text", 1, 1],
+  ["reconnect.delaySec", "number", 1, 0],
+  ["server.host", "text", 0, 1],
+  ["server.port", "number", 0, 0],
+  ["server.version", "text", 0, 1],
+  ["account.auth", "select:microsoft,offline", 0, 0],
+  ["account.username", "text", 0, 1],
+  ["afk.command", "text", 0, 0],
+  ["afk.lobbyWaitSec", "number", 0, 0],
+  ["afk.stableSec", "number", 0, 0],
+  ["afk.moveThreshold", "number", 0, 0],
+  ["afk.graceSec", "number", 0, 0],
+  ["afk.enterTimeoutSec", "number", 0, 0],
+  ["afk.maxAttempts", "number", 0, 0],
+  ["afk.confirmText", "text", 0, 1],
+  ["afk.lostText", "text", 0, 1],
+  ["autoConnect", "checkbox", 0, 0],
+  ["web.lanOnly", "checkbox", 0, 0]
+];
+const get = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
+const put = (o, p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((a, x) => a[x] = a[x] || {}, o)[l] = v; };
+function build() {
+  for (const [p, ty, q, ph] of F) {
+    const l = document.createElement('label'); l.className = 'f' + (ty === 'checkbox' ? ' chk' : '');
+    const lbl = document.createElement('span'); lbl.className = 'lb';
+    const ls = document.createElement('span'); ls.dataset.i18n = 'f.' + p;
+    const i = document.createElement('span'); i.className = 'i'; i.tabIndex = 0; i.setAttribute('role', 'img'); i.setAttribute('aria-label', 'Info'); i.dataset.i18nTip = 'f.' + p + '.tip'; i.textContent = 'i';
+    lbl.append(ls, ' ', i);
+    let inp;
+    if (ty.startsWith('select')) { inp = document.createElement('select'); ty.slice(7).split(',').forEach(v => inp.add(new Option(v, v))); }
+    else { inp = document.createElement('input'); inp.type = ty; if (ty === 'number') inp.step = 'any'; if (ph) inp.dataset.i18nPh = 'f.' + p + '.ph'; if (ty === 'password') inp.autocomplete = 'new-password'; }
+    inp.dataset.p = p;
+    if (ty === 'checkbox') l.append(inp, lbl); else l.append(lbl, inp);
+    (q ? $('#q') : $('#all')).append(l);
+  }
+}
+function fill() {
+  if (!cfg) return;
+  document.querySelectorAll('[data-p]').forEach(i => { const v = get(cfg, i.dataset.p); if (i.type === 'checkbox') i.checked = !!v; else i.value = v ?? ''; });
+}
+$('#cf').onsubmit = async e => {
+  e.preventDefault();
+  const o = {};
+  document.querySelectorAll('[data-p]').forEach(i => put(o, i.dataset.p, i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value));
+  try { const j = await api('config', o); cfg = j.config; fill(); toast(t('js.saved')); } catch (x) { toast(x.message); }
+};
+$('#lang').onchange = e => {
+  lang = e.target.value === 'de' ? 'de' : 'en';
+  try { localStorage.setItem(LS_KEY, lang); } catch { /* storage unavailable */ }
+  hideTip(); applyLang(); render(); welcomeVis();
+  api('lang', { lang }).catch(() => {});   // server logs/errors follow the chosen language
+};
+build();
+applyLang();
+</script>
+</body>
+</html>
