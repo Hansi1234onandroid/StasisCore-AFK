@@ -1,179 +1,165 @@
 # stasiscore-afk
 
-Ein sparsamer, grafikloser **Minecraft-Java-Client mit Web-Oberfläche** für den Raspberry Pi. Er hält ein Konto dauerhaft auf einem
-Server, führt nach dem Beitritt automatisch deine Befehle aus (z. B. `/afk`), bewegt sich danach nie mehr und verbindet sich nach
-Kick, Server-Neustart oder Lobby-Wechsel von selbst wieder.
+A lightweight, headless **Minecraft Java client with a web interface** for Linux devices such as the Raspberry Pi. It keeps one account on a server around the clock, runs your commands after joining (e.g. `/afk`), never moves afterwards, and reconnects by itself after kicks, server restarts or lobby switches.
 
-<p>
-  <img src="docs/screenshot-desktop.png" alt="Web-Oberfläche am PC" width="62%">
-  <img src="docs/screenshot-mobile.png" alt="Web-Oberfläche am Handy (dunkel)" width="26%">
-</p>
+> **Project status:** hobby project, early version. Installation and operation were tested on a Raspberry Pi 3B+ with Raspberry Pi OS Lite (Debian 13). Other Linux systems should work (see *Requirements*) but are untested. Newer features (server redirects, update window) were mostly tested against a simulated server. Feedback and bug reports are welcome (see *Issues*).
 
-> **Projektstatus:** Hobbyprojekt, frühe Version. Die Installation und der Betrieb auf einem Raspberry Pi 3B+ mit Raspberry Pi OS
-> Lite (Debian 13) wurden ausprobiert. Neuere Funktionen (Server-Weiterleitung, Update-Fenster) wurden bisher vor allem gegen einen
-> simulierten Server getestet. Rückmeldungen und Fehlerberichte sind willkommen (Reiter *Issues*).
+## Features
 
-## Was kann es?
+- **Auto-AFK:** wait after joining → optional lobby command (e.g. `/server smp`) → `/afk` → **no movement at all**. The client recognizes that it is really in the AFK state because its position stays unchanged.
+- **Self-healing:** after a kick, connection loss, server restart or lobby switch the sequence restarts automatically (configurable pause). If the account is still logged in ("already online"), it waits longer.
+- **Server redirects:** supports the transfer mechanism of modern servers (Minecraft 1.20.5+), including cookies.
+- **Web interface** (phone and PC, light/dark, **English and German**): start/stop switch, live chat, command line, status (health, hunger, position), all settings, an info icon with an explanation for every option.
+- **Light on resources:** no rendering, no world, no physics, just network packets. Memory usage is shown on the dashboard.
+- **Updates without a terminal:** upload an update file in the browser; only digitally signed updates are accepted; automatic fallback.
+- **Runs permanently:** starts by itself after a power loss or reboot (systemd).
 
-- **Auto-AFK:** Nach dem Beitritt kurz warten → optional ein Lobby-Befehl (z. B. `/server smp`) → `/afk` → **keinerlei Bewegung**.
-  Ob der Client wirklich im AFK-Zustand ist, erkennt er daran, dass seine Position unverändert bleibt.
-- **Selbstheilend:** Bei Kick, Verbindungsabbruch, Server-Neustart oder Lobby-Wechsel startet der Ablauf automatisch neu
-  (einstellbare Wartezeit). Ist das Konto noch angemeldet („bereits online“), wartet er länger.
-- **Server-Weiterleitungen:** Versteht den Transfer-Mechanismus moderner Server (ab Minecraft 1.20.5) samt Cookies.
-- **Web-Oberfläche** (Handy und PC, hell/dunkel): Start/Stop-Hauptschalter, Live-Chat, Befehlszeile, Status (Gesundheit, Hunger,
-  Position), alle Einstellungen, zu jeder Funktion ein Info-Symbol mit Erklärung.
-- **Ressourcenschonend:** Kein Rendering, keine Welt-Berechnung, keine Physik – nur Netzwerkpakete. Der Speicherverbrauch steht im
-  Dashboard.
-- **Updates ohne Terminal:** Update-Datei im Browser hochladen, nur digital signierte Updates, automatischer Rückfall.
-- **Läuft dauerhaft:** Startet nach Stromausfall/Neustart von selbst (systemd).
+## Requirements
 
-## Voraussetzungen
-
-- Raspberry Pi (getestet: 3B+) mit **Raspberry Pi OS** (Lite reicht) – andere Debian/Ubuntu-Systeme sollten ebenfalls funktionieren
-- Internetverbindung bei der Installation (lädt Node.js ≥ 18 und die Abhängigkeiten)
-- Ein Minecraft-Java-Konto (Microsoft-Login, einmalig per Code im Browser)
-- **Nur Linux.** Die Kernanwendung (Node.js) ist plattformunabhängig, der Installer ist es nicht (siehe FAQ).
+- A **Linux** device with **systemd** and **apt** (Raspberry Pi OS, Debian, Ubuntu and derivatives). Supported CPU architectures: ARMv7, ARM64, x86-64.
+  - Tested: Raspberry Pi 3B+ with Raspberry Pi OS Lite.
+  - Expected to work, untested: other Raspberry Pi models, other ARM boards, mini PCs, home servers, VPS.
+- A user with `sudo` rights.
+- Internet connection during installation (Node.js ≥ 18 and the dependencies are downloaded).
+- A Minecraft Java account (Microsoft login, once, with a code in your browser).
+- Windows and macOS are not supported.
 
 ## Installation
 
-### 1. Installer herunterladen
+### 1. Download the installer
 
-Rechts auf der Projektseite unter **Releases** die Datei `stasiscore-afk-setup-v….sh` herunterladen.
-*(Alternativ selbst bauen: siehe „Für Entwickler“.)*
+Open the **Releases** page of this repository and download `stasiscore-afk-setup-v….sh`.
 
-### 2. Auf den Pi bringen und starten
+### 2. Copy it to your Linux device and run it
 
-**Vom PC** (Windows PowerShell, Mac oder Linux Terminal) – `BENUTZER` und `PI-NAME` durch deine Angaben ersetzen:
+If you are sitting at the device itself, simply open a terminal in the folder with the file. Otherwise copy it over the network from another computer (replace `USER` and `HOSTNAME-OR-IP`):
 
 ```bash
-scp stasiscore-afk-setup-v3.4.0-….sh BENUTZER@PI-NAME:~
-ssh BENUTZER@PI-NAME
-bash stasiscore-afk-setup-v3.4.0-….sh        # optional: add "de" for German installer messages
+scp stasiscore-afk-setup-v3.4.0-….sh USER@HOSTNAME-OR-IP:~
+ssh USER@HOSTNAME-OR-IP
 ```
 
-**Vom Handy:** In Termux (oder einer anderen SSH-App) genauso. Alternativ die Datei `stasiscore-afk-paste-v….txt` aus dem Release
-öffnen, den gesamten Text kopieren und in der SSH-Sitzung auf dem Pi einfügen.
+Then run it **as a normal user, without `sudo` in front**:
 
-Der Installer fragt einmal nach dem `sudo`-Passwort deines Pi-Benutzers und dauert einige Minuten. Am Ende zeigt er die **Adresse**
-(`https://<IP-des-Pi>:8080`) und einen **Einrichtungs-Code**.
+```bash
+bash stasiscore-afk-setup-v3.4.0-….sh
+```
 
-### 3. Im Browser einrichten
+Add `de` at the end for German installer messages (`bash …sh de`).
 
-1. Adresse öffnen. Der Browser warnt einmalig („Nicht sicher“), weil das HTTPS-Zertifikat auf dem Pi selbst erzeugt wurde:
-   *Erweitert → Weiter*. Die Verbindung ist trotzdem verschlüsselt (der Installer zeigt den Fingerabdruck zum Vergleichen).
-2. **Einrichtungs-Code** eingeben und ein Passwort (mindestens 10 Zeichen) wählen.
-3. Im Willkommens-Assistenten **Server-Adresse** und **Microsoft-E-Mail** eintragen → *Speichern & verbinden*.
-   Beim ersten Mal erscheint ein Microsoft-Code, den du auf der angezeigten Seite eingibst. Der Login wird lokal gespeichert.
-4. Mit dem Hauptschalter **▶ Start** startet alles (Verbinden + Auto-AFK).
+No file transfer possible (for example from a phone SSH app)? Open `stasiscore-afk-paste-v….txt` from the release, copy the whole text and paste it into your SSH session.
 
-## Auto-AFK im Detail
+The installer asks once for your `sudo` password and takes a few minutes. At the end it shows the **address** (`https://<device-IP>:8080`, the port may differ if 8080 is in use) and a **setup code**.
 
-Ablauf nach jedem Beitritt: **Warten → (Lobby-Befehl → auf Server-Wechsel warten →) `/afk` → Position beobachten.**
-„Im AFK“ gilt, sobald die Position für eine eingestellte Zeit unverändert bleibt. Ändert der Server später Position oder Welt
-(Lobby, Restart, Kick), startet der Ablauf neu. Der Client sendet nach `/afk` **nie** Bewegungs- oder Blickpakete.
+### 3. Set it up in the browser
 
-| Einstellung | Standard | Bedeutung |
+1. Open the address. The browser warns once ("Not secure") because the HTTPS certificate was generated on the device itself: *Advanced → Continue*. The connection is still encrypted (the installer prints the fingerprint so you can compare).
+2. Enter the **setup code** and choose a password (at least 10 characters).
+3. In the welcome assistant enter the **server address** and your **Microsoft email** → *Save & connect*. On first use a Microsoft code appears; enter it on the page that is shown. The login is stored locally.
+4. The main switch **▶ Start** starts everything (connect + auto-AFK).
+
+Language: the switch at the top right of the web interface changes between English and German instantly. English is the default.
+
+## Auto-AFK in detail
+
+Sequence after every join: **wait → (lobby command → wait for server switch →) `/afk` → watch position.**
+"In AFK" means the position stayed unchanged for the configured time. If the server later changes position or world (lobby, restart, kick), the sequence starts again. After `/afk` the client **never** sends movement or look packets.
+
+| Setting | Default | Meaning |
 |---|---|---|
-| Wartezeit vor `/afk` | 4 s | Zeit nach dem Beitritt, bevor der erste Befehl gesendet wird |
-| Lobby-Befehl | leer | Optional, wird vor `/afk` gesendet (z. B. `/server smp`) |
-| Max. Wartezeit auf Server-Wechsel | 6 s | So lange wartet er nach dem Lobby-Befehl |
-| AFK-Befehl | `/afk` | Befehl, der den AFK-Zustand auslöst |
-| Position ruhig für | 8 s | Ab dann gilt der Client als „im AFK“ |
-| Verloren ab Abweichung | 5 Blöcke | Weicht die Position weiter ab, startet der Ablauf neu |
-| Schonfrist nach AFK-Start | 30 s | Späte Teleports zählen noch zum Ablauf |
-| Timeout beim Betreten | 45 s | Danach zählt es als Fehlversuch |
-| Max. Versuche | 5 | Danach 5 Minuten Pause statt Befehls-Spam |
-| Bestätigungs-/Rauswurf-Text | leer | Optionale Textbausteine (mit Komma getrennt) aus Server-Meldungen |
-| Reconnect-Pause | 30 s | Wartezeit zwischen Verbindungsversuchen |
+| Delay before `/afk` | 4 s | Time after joining before the first command is sent |
+| Lobby command | empty | Optional, sent before `/afk` (e.g. `/server smp`) |
+| Max. wait for server switch | 6 s | How long it waits after the lobby command |
+| AFK command | `/afk` | Command that triggers the AFK state |
+| Position calm for | 8 s | After this the client counts as "in AFK" |
+| Lost beyond deviation | 5 blocks | If the position deviates further, the sequence restarts |
+| Grace period after AFK start | 30 s | Late teleports still count as part of the sequence |
+| Timeout when entering | 45 s | After this it counts as a failed attempt |
+| Max. attempts | 5 | Then a 5 minute pause instead of command spam |
+| Confirmation / kick-out text | empty | Optional text snippets (comma-separated) from server messages |
+| Reconnect pause | 30 s | Wait between connection attempts |
 
 ## Updates
 
-- **Im Browser:** Karte **Updates** → *Update-Datei auswählen* (`.tgz`). Die Datei wird geprüft (Signatur, Inhalt, Version),
-  installiert wird erst nach deiner Bestätigung. Einstellungen, Passwort und Login bleiben erhalten.
-- **Nur signierte Updates:** Der Client akzeptiert ausschließlich Updates, die mit dem zum Installer passenden privaten Schlüssel
-  signiert sind (Ed25519). Die Signatur wird bei jedem Start erneut geprüft. Ältere Versionen werden abgelehnt.
-- **Rückfall:** Startet ein Update nicht, wechselt der Client selbst zur vorherigen Version. Von Hand: Knopf *Vorherige Version*
-  oder `sudo stasiscore-afk-rollback`.
-- **Per Installer:** Die Installer-Datei einer neueren Version erneut ausführen. Einstellungen bleiben erhalten; startet die neue
-  Version nicht, stellt der Installer die alte wieder her.
+- **In the browser:** card **Updates** → *Select update file* (`.tgz`). The file is checked (signature, content, version); it is only installed after you confirm. Settings, password and login are kept.
+- **Signed updates only:** the client only accepts updates signed with the private key that matches the installer (Ed25519). The signature is checked again on every start. Older versions are rejected.
+- **Fallback:** if an update does not start, the client switches back to the previous version by itself. Manually: button *Previous version* or `sudo stasiscore-afk-rollback`.
+- **With the installer:** run the installer file of a newer version again. Settings are kept; if the new version does not start, the installer restores the old one.
 
-## Sicherheit
+Useful commands on the device:
 
-- Einrichtung nur mit Einrichtungs-Code vom Pi, Passwort mit **scrypt** gespeichert, Anmeldesperre nach Fehlversuchen
-- **HTTPS**, Sitzungs-Cookie (`__Host-`, `HttpOnly`, `SameSite=Strict`), strenge Sicherheits-Header (u. a. CSP mit Nonce)
-- Web-Interface standardmäßig **nur aus dem Heimnetz** erreichbar
-- Programm läuft als eigener Systembenutzer unter `/opt/stasiscore-afk`; der Programmcode gehört `root` und ist für den Dienst nicht
-  veränderbar; systemd-Härtung; Abhängigkeiten werden ohne Installationsskripte installiert (`--ignore-scripts`)
-- Der Microsoft-Login liegt (wie bei jedem Client) lokal in `data/auth` und ist nur für den Dienstbenutzer lesbar
+```bash
+journalctl -u stasiscore-afk -f          # live log
+sudo systemctl restart stasiscore-afk    # restart
+sudo stasiscore-afk-rollback             # switch to the previous version
+```
 
-**Grenzen:** Das Projekt wurde nicht von Dritten geprüft. Das Zertifikat ist selbst erzeugt (Browser-Warnung). Wer Administrator-Zugriff
-auf den Pi hat, kann den gespeicherten Login auslesen. Das Web-Interface gehört nicht ins offene Internet – für Zugriff von
-unterwegs ein VPN (z. B. Tailscale) nutzen. Details und Meldeweg: [SECURITY.md](SECURITY.md).
+### Uninstall
+
+```bash
+sudo systemctl disable --now stasiscore-afk
+sudo rm -f /etc/systemd/system/stasiscore-afk.service /usr/local/bin/stasiscore-afk-rollback
+sudo rm -rf /opt/stasiscore-afk
+sudo systemctl daemon-reload
+```
+
+## Security
+
+- Setup only with the setup code from the device; password stored with **scrypt**; login lockout after failed attempts
+- **HTTPS**, session cookie (`__Host-`, `HttpOnly`, `SameSite=Strict`), strict security headers (including CSP with nonce)
+- The web interface is **only reachable from your home network** by default
+- The program runs as its own system user under `/opt/stasiscore-afk`; the program code belongs to `root` and cannot be changed by the service; systemd hardening; dependencies are installed without install scripts (`--ignore-scripts`)
+- The Microsoft login is stored locally in `data/auth` (as with any client) and readable only by the service user
+
+**Limits:** the project has not been reviewed by third parties. The certificate is self-generated (browser warning). Anyone with administrator access to the device can read the stored login. The web interface does not belong on the open internet; for access from outside use a VPN (e.g. Tailscale or WireGuard). Details and how to report problems: [SECURITY.md](SECURITY.md).
 
 ## FAQ
 
-**Der Server sagt „Server ist voll“ oder lässt mich nicht rein.** Das entscheidet der Server. Der Client versucht es automatisch
-alle paar Sekunden erneut (Reconnect-Pause einstellbar).
+**The server says "Server is full" or does not let me in.** The server decides that. The client retries automatically every few seconds (reconnect pause is configurable).
 
-**„Du bist bereits online/angemeldet“.** Das Konto ist noch woanders angemeldet (PC, Handy, anderes Programm) oder eine alte
-Verbindung hängt noch. Beenden, dann wartet der Client länger und versucht es erneut. Für den Bot ist ein eigenes Konto am sichersten.
+**"You are already online/logged in".** The account is still logged in somewhere else (PC, phone, another program) or an old connection is still hanging. Close it; the client waits longer and tries again. A dedicated account for the bot is safest.
 
-**Im Chat stehen leere Zeilen oder Kästchen.** Server mit eigenem Texture Pack nutzen Sonderzeichen als Bilder. Die kann die
-Web-Oberfläche nicht darstellen.
+**There are empty lines or boxes in the chat.** Servers with their own texture pack use special characters as images. The web interface cannot display them.
 
-**Läuft es auf Windows?** Noch nicht. Der Programmkern läuft mit Node.js auch unter Windows, aber Installer, Dienst-Einrichtung,
-Zertifikat-Erzeugung und Dateirechte sind für Linux gebaut. Eine Windows-Version wäre möglich, ist aber noch nicht umgesetzt.
+**Does it work with my Minecraft version?** Protocol support comes from the library [`minecraft-protocol`](https://github.com/PrismarineJS/node-minecraft-protocol). Very new Minecraft versions are often supported there only a little later. You can set the version in the settings (empty = automatic).
 
-**Bekommt der Pi Probleme mit meiner Minecraft-Version?** Die Protokoll-Unterstützung kommt von der Bibliothek
-[`minecraft-protocol`](https://github.com/PrismarineJS/node-minecraft-protocol). Sehr neue Minecraft-Versionen werden dort oft erst
-etwas später unterstützt. Die Version kann in den Einstellungen festgelegt werden (leer = automatisch).
+**Which Linux devices work?** Any Linux with systemd and apt and one of the CPU types above should. Only the Raspberry Pi 3B+ was tested so far. Reports for other devices are welcome.
 
-## Für Entwickler
+## For developers
 
 ```
-src/          Programm (index.js), Starter mit Signaturprüfung (launcher.js), Signatur-Modul (verify.js)
-public/       Web-Oberfläche (index.html) und Anmeldeseite (login.html) – je eine Datei, ohne externe Ressourcen
-installer/    Vorlage des Ein-Datei-Installers (header.sh)
+src/          program (index.js), launcher with signature check (launcher.js), signature module (verify.js)
+public/       web interface (index.html) and login page (login.html), one file each, no external resources
+installer/    template of the single-file installer (header.sh)
 tools/        build-installer.sh, generate-key.js, make-update.js
-docs/         Screenshots
 ```
 
-Lokal ausprobieren (ohne Pi): `npm install`, dann `node src/index.js` und `http://localhost:8080` öffnen. Es entsteht ein Ordner
-`data/` (nicht ins Repository!). Es gibt noch **keine automatisierten Tests**.
+Try it locally (without a Pi): `npm install`, then `node src/index.js` and open `http://localhost:8080`. A folder `data/` is created (never commit it). There are no automated tests yet.
 
-**Installer bauen** (Linux, Mac, Windows mit *Git Bash* oder WSL):
+**Build the installer** (needs bash, tar, base64, sha256sum, Node.js):
 
 ```bash
-bash tools/build-installer.sh      # Ergebnis im Ordner dist/
+bash tools/build-installer.sh      # result in dist/
 ```
 
-Wenn im Projektordner eine `package-lock.json` liegt (mit `npm install --package-lock-only` erzeugen), wird sie eingepackt und
-der Installer installiert exakt diese Versionen (`npm ci`).
+If a `package-lock.json` lies in the project folder (create it with `npm install --package-lock-only`), it is packed and the installer installs exactly these versions (`npm ci`).
 
-**Eigenen Update-Schlüssel erzeugen** (wenn du eigene Updates veröffentlichen willst):
+**Create your own update key** (if you want to publish your own updates):
 
 ```bash
-node tools/generate-key.js                          # erzeugt den privaten Schlüssel in ~/.hugo-afk-signing/ und trägt den öffentlichen in src/verify.js ein
-bash tools/build-installer.sh                       # neuen Installer bauen und installieren
-node tools/make-update.js 3.4.0 "Hinweise" stasiscore-afk-update-v3.4.0.tgz   # signiertes Update für das Browser-Fenster
+node tools/generate-key.js                          # creates the private key in ~/.hugo-afk-signing/ and writes the public key into src/verify.js
+bash tools/build-installer.sh                       # build and install a new installer
+node tools/make-update.js 3.5.0 "Notes" stasiscore-afk-update-v3.5.0.tgz   # signed update for the browser window
 ```
 
-Der private Schlüssel gehört **nie** ins Repository und nie auf den Pi. Ohne eigenen Schlüssel akzeptiert ein selbst gebauter
-Installer nur Updates des ursprünglichen Herausgebers.
+The private key **never** belongs in the repository or on the device. Without your own key, a self-built installer only accepts updates from the original publisher. Tool and installer messages are English by default; set `STASISCORE_LANG=de` for German.
 
-## Sprache / Language
+## Notes
 
-Die Weboberfläche ist standardmäßig **Englisch**; oben rechts schaltet ein Auswahlfeld (EN/DE) sofort um. Die Auswahl wird im Browser (`localStorage`) und in `data/config.json` (`lang`, steuert Logs und Fehlermeldungen des Servers) gespeichert. Installer und Tools: `STASISCORE_LANG=de` bzw. Argument `de`.
-
-The web interface is **English by default**; the EN/DE selector at the top right switches instantly. The choice is stored in the browser (`localStorage`) and in `data/config.json` (`lang`, controls server logs and error messages). Installer and tools: `STASISCORE_LANG=de` or the argument `de`.
-
-## Hinweise
-
-- Dieses Projekt steht in **keiner Verbindung zu Mojang, Microsoft oder einem Minecraft-Server**. „Minecraft“ ist eine Marke von Mojang.
-- **Prüfe die Regeln des Servers.** Viele Server verbieten AFK-Clients/Bots oder eigene Clients; ein Verstoß kann zur Sperre des
-  Kontos auf dem Server führen. Nutzung auf eigene Verantwortung.
-- Die Software wird ohne Gewähr bereitgestellt (siehe Lizenz).
-
-## Lizenz
+- This project is **not affiliated with Mojang, Microsoft or any Minecraft server**. "Minecraft" is a trademark of Mojang.
+- **Check the rules of the server.** Many servers forbid AFK clients/bots or custom clients; a violation can get your account banned on that server. Use at your own risk.
+- The software is provided without warranty (see license).
+- https://discord.gg/b5j99eXYAV
+## License
 
 [MIT](LICENSE)
