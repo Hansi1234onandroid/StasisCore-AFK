@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 3.7.2
+
+- **Fix:** `TypeError: Cannot read properties of undefined (reading 'busy')` on start (`sell`/`click` were not initialized in the state object).
+
 ## 3.7.0
 
 All additions have their own on/off switch.
