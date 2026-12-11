@@ -3,3 +3,7 @@ dist/
 node_modules/
 *.pem
 .DS_Store
+
+*.tgz
+*.bak
+release-*/

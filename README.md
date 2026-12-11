@@ -149,7 +149,7 @@ If a `package-lock.json` lies in the project folder (create it with `npm install
 ```bash
 node tools/generate-key.js                          # creates the private key in ~/.hugo-afk-signing/ and writes the public key into src/verify.js
 bash tools/build-installer.sh                       # build and install a new installer
-node tools/make-update.js 3.5.0 "Notes" stasiscore-afk-update-v3.5.0.tgz   # signed update for the browser window
+node tools/make-update.js 3.7.0 "Notes" stasiscore-afk-update-v3.7.0.tgz   # signed update for the browser window
 ```
 
 The private key **never** belongs in the repository or on the device. Without your own key, a self-built installer only accepts updates from the original publisher. Tool and installer messages are English by default; set `STASISCORE_LANG=de` for German.
@@ -159,7 +159,7 @@ The private key **never** belongs in the repository or on the device. Without yo
 - This project is **not affiliated with Mojang, Microsoft or any Minecraft server**. "Minecraft" is a trademark of Mojang.
 - **Check the rules of the server.** Many servers forbid AFK clients/bots or custom clients; a violation can get your account banned on that server. Use at your own risk.
 - The software is provided without warranty (see license).
-- https://discord.gg/b5j99eXYAV
+
 ## License
 
 [MIT](LICENSE)

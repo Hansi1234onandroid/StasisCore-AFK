@@ -1,6 +1,6 @@
 {
   "name": "stasiscore-afk",
-  "version": "3.4.0",
+  "version": "3.7.2",
   "private": true,
   "description": "Lightweight Minecraft Java client with web interface (auto-AFK) for the Raspberry Pi",
   "main": "src/index.js",

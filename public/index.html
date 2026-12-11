@@ -50,6 +50,15 @@ h2{font-size:14px;margin:0;font-weight:650;letter-spacing:.01em;display:flex;ali
 .sub{color:var(--mute);font-size:13px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .sw{padding:14px 0;margin-top:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.shv{font-size:26px;font-weight:700;letter-spacing:-.01em;margin-top:14px}
+#shChart{width:100%;height:90px;margin-top:10px;display:block}
+#shChart polyline{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.cmdh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 16px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px}
+.cmdh button{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
+.cmdh button:hover{color:var(--ink)}
+.accbar{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+.accbar select{flex:1;min-width:0;font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;box-shadow:var(--shadow)}
+.sw+.sw{margin-top:0;border-top:0}
 .sw b{font-size:15px}.sw small{display:block;color:var(--mute);font-size:12.5px}
 .tog{all:unset;box-sizing:border-box;cursor:pointer;width:50px;height:30px;border-radius:999px;background:var(--line);position:relative;transition:background .2s;flex:none}
 .tog span{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
@@ -107,6 +116,15 @@ details[open] summary::before{transform:rotate(90deg)}
 #tip.on{opacity:1}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:all .2s;z-index:60;max-width:90vw}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+.sg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:2px}
+.sg button{font:inherit;font-size:13px;border:0;background:none;color:var(--mute);padding:3px 11px;border-radius:7px;cursor:pointer}
+.sg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:600}
+.cw{position:relative;margin-top:12px}#stChart{width:100%;height:230px;display:block;touch-action:pan-y;cursor:crosshair}
+#stChart .ln{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}#stChart .ar{fill:var(--accent);opacity:.12}
+#stChart .gr{stroke:var(--line);stroke-width:1}#stChart .ax{fill:var(--mute);font-size:11px}#stChart .xh{stroke:var(--mute);stroke-dasharray:3 3}
+#stChart .dt{fill:var(--accent)}#stChart .pn{fill:var(--card);stroke:var(--accent);stroke-width:2.5}
+#stTip{position:absolute;z-index:5;pointer-events:none;padding:6px 10px;border-radius:9px;background:#1c2028;color:#f1f3f7;font-size:12.5px;line-height:1.4;white-space:pre;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.lg{list-style:none;margin:10px 0 0;padding:0;font-size:13px;max-height:180px;overflow:auto}.lg li{display:flex;gap:10px;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--line)}.lg .bad{color:var(--bad)}.lg .ok{color:var(--ok)}
 .mt14{margin-top:14px}dl.mt10{margin-top:10px}[hidden]{display:none!important}
 .welcome{margin-bottom:16px;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .welcome p.sub{margin:6px 0 0}
@@ -140,6 +158,11 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
   <select id="lang" class="langsel" aria-label="Language" data-i18n-aria="lang.aria"><option value="en">EN</option><option value="de">DE</option></select>
   <button class="btn" id="bSignout" type="button"><span data-i18n="signout">Sign out</span></button>
 </header>
+<div class="accbar" id="accbar">
+  <select id="accSel" aria-label="Account" data-i18n-aria="acc.label"></select>
+  <button class="btn" id="bAccAdd" type="button" title="Add account" data-i18n-title="acc.add.title">＋</button>
+  <button class="btn" id="bAccDel" type="button" title="Remove account" data-i18n-title="acc.del.title">✕</button>
+</div>
 
 <div id="banner" class="notice" hidden></div>
 <div id="insecure" class="notice" hidden><b><span data-i18n="insecure.b">Not encrypted:</span></b> <span data-i18n="insecure.t">This page runs over HTTP, so your password could be read on your home network. Run the installer again to enable HTTPS.</span></div>
@@ -174,6 +197,26 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
         <div><b><span data-i18n="sw.title">Auto-AFK</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sw.tip">i</span></b><small id="swTxt"><span data-i18n="sw.init">Off</span></small></div>
         <button class="tog" id="sw" role="switch" aria-checked="false" aria-label="Auto-AFK"><span></span></button>
       </div>
+      <div class="row sw">
+        <div><b><span data-i18n="eat.title">Auto-Eat</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="eat.tip">i</span></b><small id="eatTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swEat" role="switch" aria-checked="false" aria-label="Auto-Eat"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="sell.title">Auto-Sell</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sell.tip">i</span></b><small id="sellTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swSell" role="switch" aria-checked="false" aria-label="Auto-Sell"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="inv.title">Inventory manager</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="inv.tip">i</span></b><small id="invTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swInv" role="switch" aria-checked="false" aria-label="Inventory manager"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="click.title">Auto-Clicker</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="click.tip">i</span></b><small id="clickTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swClick" role="switch" aria-checked="false" aria-label="Auto-Clicker"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="move.title">Jump / wiggle</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="move.tip">i</span></b><small id="moveTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swMove" role="switch" aria-checked="false" aria-label="Jump / wiggle"><span></span></button>
+      </div>
 
       <div class="btns">
         <span class="b"><button class="btn pri" id="bc"><span data-i18n="btn.connect">Connect</span></button><span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="btn.connect.tip">i</span></span>
@@ -188,11 +231,23 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
         <dt><span data-i18n="dt.position">Position</span></dt><dd id="fPos">–</dd>
         <dt><span data-i18n="dt.uptime">Online since</span></dt><dd id="fUp">–</dd>
         <dt><span data-i18n="dt.kick">Last kick</span></dt><dd id="fKick">–</dd>
+        <dt><span data-i18n="st.auth">Login storage</span></dt><dd id="fAuth">–</dd>
         <dt><span data-i18n="dt.health">Health</span></dt><dd id="fHp">–</dd>
       </dl>
       <div class="meter"><i id="hpBar"></i></div>
       <dl class="mt10"><dt><span data-i18n="dt.food">Hunger</span></dt><dd id="fFood">–</dd></dl>
       <div class="meter food"><i id="foodBar"></i></div>
+    </section>
+    <section class="card" id="shCard">
+      <div class="row"><h2><span data-i18n="sh.title">Shard tracker</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sh.tip">i</span></h2>
+        <button class="lnk" id="bShNow" type="button" data-i18n="sh.now">Measure now</button></div>
+      <div class="row sw">
+        <div><b data-i18n="sh.track">Tracking</b><small id="shTxt"></small></div>
+        <button class="tog" id="swSh" role="switch" aria-checked="false" aria-label="Shard tracker"><span></span></button>
+      </div>
+      <div class="shv" id="shVal">–</div>
+      <div class="sub" id="shRate">&nbsp;</div>
+      <svg id="shChart" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="Shard history"></svg>
     </section>
   </div>
 
@@ -205,12 +260,27 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
       <button class="lnk" id="bClear" title="Clear display" data-i18n-title="chat.clear.title"><span data-i18n="chat.clear">Clear</span></button>
     </div>
     <div id="log" data-f="all" role="log" aria-live="off"></div>
+    <div class="cmdh" id="cmdHint"></div>
     <form id="f" autocomplete="off">
       <input id="msg" maxlength="256" placeholder="Message or /command …" data-i18n-ph="chat.ph" aria-label="Message or command" data-i18n-aria="chat.aria">
       <button class="btn pri" id="bs"><span data-i18n="chat.send">Send</span></button>
     </form>
   </section>
 </div>
+
+<section class="card upd" id="stCard">
+  <div class="row"><h2><span data-i18n="stc.title">History charts</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="stc.tip">i</span></h2>
+    <button class="tog" id="swSt" role="switch" aria-checked="false" aria-label="History charts"><span></span></button></div>
+  <div id="stBody" hidden>
+    <div class="row2">
+      <div class="sg" id="stSer" role="group" aria-label="Series"><button data-s="money" aria-pressed="true"><span data-i18n="stc.s.money">Money</span></button><button data-s="shards" aria-pressed="false"><span data-i18n="stc.s.shards">Shards</span></button><button data-s="hp" aria-pressed="false"><span data-i18n="stc.s.hp">Health</span></button><button data-s="food" aria-pressed="false"><span data-i18n="stc.s.food">Hunger</span></button></div>
+      <div class="sg" id="stRng" role="group" aria-label="Range"><button data-h="6" aria-pressed="false">6 h</button><button data-h="24" aria-pressed="true">24 h</button><button data-h="168" aria-pressed="false">7 d</button></div>
+    </div>
+    <div class="cw"><svg id="stChart" role="img" aria-label="History chart"></svg><div id="stTip" hidden></div></div>
+    <p class="sub" id="stInfo">&nbsp;</p>
+    <div class="save"><button type="button" class="lnk" id="bStClear"><span data-i18n="stc.clear">Delete history</span></button></div>
+  </div>
+</section>
 
 <form class="card set" id="cf">
   <h2><span data-i18n="set.title">Settings</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="set.tip">i</span></h2>
@@ -244,6 +314,79 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
     <div class="row2"><button type="button" class="btn pri" id="bUpdGo"><span data-i18n="upd.install">Install now</span></button><button type="button" class="btn" id="bUpdNo"><span data-i18n="upd.cancel">Cancel</span></button></div>
   </div>
   <p class="sub"><span data-i18n="upd.key">Update key:</span> <span class="fp" id="keyFp">–</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="upd.key.tip">i</span></p>
+</section>
+
+<section class="card upd" id="dcCard">
+  <h2><span data-i18n="dc.title">Discord bot</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="dc.tip">i</span></h2>
+  <p class="sub" id="dcState">–</p>
+  <div class="fields">
+    <label class="f chk"><input type="checkbox" id="dcOn"><span class="lb"><span data-i18n="dc.on">Enable bot</span></span></label>
+    <label class="f"><span class="lb"><span data-i18n="dc.token">Bot token</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="dc.token.tip">i</span></span><input type="password" id="dcToken" autocomplete="new-password"></label>
+    <label class="f"><span class="lb"><span data-i18n="dc.user">Your Discord user ID</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="dc.user.tip">i</span></span><input id="dcUser" inputmode="numeric" autocomplete="off"></label>
+    <label class="f chk"><input type="checkbox" id="dcLive"><span class="lb"><span data-i18n="dc.live">Forward chat live</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="dc.live.tip">i</span></span></label>
+  </div>
+  <div class="save"><button type="button" class="btn pri" id="bDcSave"><span data-i18n="dc.save">Save</span></button><button type="button" class="btn danger" id="bDcClear" hidden><span data-i18n="dc.clear">Remove token</span></button></div>
+</section>
+
+<section class="card upd" id="opsCard">
+  <h2><span data-i18n="ops.title">Security &amp; system</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ops.tip">i</span></h2>
+  <div class="row sw">
+    <div><b><span data-i18n="ops.tf">Two-factor login (2FA)</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ops.tf.tip">i</span></b><small id="tfState">–</small></div>
+    <button type="button" class="btn" id="bTf"><span data-i18n="ops.tf.setup">Set up</span></button>
+  </div>
+  <div class="updbox" id="tfBox" hidden>
+    <p class="sub" id="tfHow"></p>
+    <p class="sub" id="tfSecWrap"><code id="tfSec"></code><br><code id="tfUri"></code></p>
+    <div class="fields">
+      <label class="f"><span class="lb"><span data-i18n="ops.tf.code">6-digit code</span></span><input id="tfCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
+      <label class="f" id="tfPwWrap" hidden><span class="lb"><span data-i18n="pw.cur">Current password</span></span><input type="password" id="tfPw" autocomplete="current-password"></label>
+    </div>
+    <div class="row2"><button type="button" class="btn pri" id="bTfGo"><span data-i18n="ops.go">Confirm</span></button><button type="button" class="btn" id="bTfNo"><span data-i18n="upd.cancel">Cancel</span></button></div>
+  </div>
+  <div class="row sw">
+    <div><b><span data-i18n="ops.lg">Login log</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ops.lg.tip">i</span></b><small id="lgTxt">–</small></div>
+    <button class="tog" id="swLg" role="switch" aria-checked="false" aria-label="Login log"><span></span></button>
+  </div>
+  <div id="lgBox" hidden><ul class="lg" id="lgList"></ul><div class="save"><button type="button" class="lnk" id="bLgClear"><span data-i18n="ops.lg.clear">Clear log</span></button></div></div>
+  <div class="row sw">
+    <div><b><span data-i18n="ops.hl">Health page</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ops.hl.tip">i</span></b><small id="hlTxt">–</small></div>
+    <button class="tog" id="swHl" role="switch" aria-checked="false" aria-label="Health page"><span></span></button>
+  </div>
+  <div id="hlBox" hidden>
+    <dl>
+      <dt><span data-i18n="ops.hl.ram">RAM</span></dt><dd id="hRam">–</dd>
+      <dt><span data-i18n="ops.hl.up">Running</span></dt><dd id="hUp">–</dd>
+      <dt><span data-i18n="ops.hl.lag">Delay</span></dt><dd id="hLag">–</dd>
+      <dt><span data-i18n="ops.hl.acc">Accounts</span></dt><dd id="hAcc">–</dd>
+      <dt><span data-i18n="ops.hl.test">Self-test</span></dt><dd id="hTest">–</dd>
+    </dl>
+    <div class="meter"><i id="hBar"></i></div>
+  </div>
+  <div class="row sw">
+    <div><b><span data-i18n="ops.st">Self-test after start</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ops.st.tip">i</span></b><small id="stTxt">–</small></div>
+    <button class="tog" id="swTs" role="switch" aria-checked="false" aria-label="Self-test"><span></span></button>
+  </div>
+  <div class="row sw">
+    <div><b><span data-i18n="ops.ram">RAM limit</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="ops.ram.tip">i</span></b><small id="ramTxt">–</small></div>
+    <button class="tog" id="swRam" role="switch" aria-checked="false" aria-label="RAM limit"><span></span></button>
+  </div>
+  <div class="fields">
+    <label class="f"><span class="lb"><span data-i18n="ops.ram.mb">Limit (MB, 96–2048)</span></span><input type="number" id="ramMb" min="96" max="2048" step="1"></label>
+    <label class="f chk"><input type="checkbox" id="ramRs"><span class="lb"><span data-i18n="ops.ram.restart">Restart when exceeded</span></span></label>
+  </div>
+  <div class="save"><button type="button" class="btn pri" id="bRamSave"><span data-i18n="dc.save">Save</span></button></div>
+</section>
+
+<section class="card upd" id="helpCard">
+  <details open><summary><span data-i18n="help.title">New modules explained</span></summary>
+    <p class="sub mt14"><b data-i18n="sell.title">Auto-Sell</b><br><span data-i18n="help.sell"></span></p>
+    <p class="sub"><b data-i18n="inv.title">Inventory manager</b><br><span data-i18n="help.inv"></span></p>
+    <p class="sub"><b data-i18n="f.viewDistance">View distance (chunks)</b><br><span data-i18n="help.view"></span></p>
+    <p class="sub"><b data-i18n="click.title">Auto-Clicker</b><br><span data-i18n="help.click"></span></p>
+    <p class="sub"><b data-i18n="dc.title">Discord bot</b><br><span data-i18n="help.dc"></span></p>
+    <p class="sub"><b data-i18n="stc.title">History charts</b><br><span data-i18n="help.stats"></span></p>
+    <p class="sub"><b data-i18n="ops.title">Security &amp; system</b><br><span data-i18n="help.sec"></span></p>
+  </details>
 </section>
 
 <footer>
@@ -312,6 +455,8 @@ const I18N = {
   "chat.clear.title": "Clear display",
   "chat.clear": "Clear",
   "chat.ph": "Message or /command …",
+  "chat.hint": "Commands you can use:",
+  "chat.hint2": "· Text without / is sent as chat.",
   "chat.aria": "Message or command",
   "chat.send": "Send",
   "set.title": "Settings",
@@ -384,6 +529,213 @@ const I18N = {
   "f.autoConnect.tip": "Connects to the server automatically after the Raspberry Pi or the service restarts.",
   "f.web.lanOnly": "Only allow access from the home network",
   "f.web.lanOnly.tip": "Recommended. The web interface is then only reachable from your local network (and VPN such as Tailscale) – never directly from the internet.",
+  "inv.title": "Inventory manager",
+  "inv.tip": "Automatically drops whole stacks of the items you do not want. Never touches Auto-Sell items or (with Auto-Eat on) allowed food. Pauses while a menu is open, while eating or selling.",
+  "inv.busy": "Dropping …",
+  "f.invMgr.items": "Items to drop (item names)",
+  "f.invMgr.items.tip": "Comma-separated item names, e.g. rotten_flesh, cobblestone, dirt. These are thrown away as soon as they are in your inventory. Empty = nothing is dropped.",
+  "f.invMgr.items.ph": "rotten_flesh, dirt, …",
+  "f.viewDistance": "View distance (chunks)",
+  "f.viewDistance.tip": "How many chunks around you the server sends (2–32, one chunk = 16 blocks). Farms only run in loaded chunks. The server's own view distance is the upper limit; its simulation distance cannot be changed by the client. Higher values use more network and CPU on the Pi. Default 10.",
+  "click.title": "Auto-Clicker",
+  "click.tip": "Clicks automatically, e.g. for cobblestone farms. left = mines the block in front of you, right = right-click on that block, use = uses the held item. The target is the block in the direction the server turned you (the client never turns by itself). Pauses during menus, eating, jumping, selling and dropping.",
+  "f.autoClick.mode": "Click mode",
+  "f.autoClick.mode.tip": "left: mine the block in front (start, hold, finish). right: right-click on that block (place, press button, open). use: use the held item in the air.",
+  "f.autoClick.holdMs": "Mining time (ms)",
+  "f.autoClick.holdMs.tip": "Only for left: how long the block is mined before breaking it (50–30000). Must be at least the real mining time with your tool, otherwise the server rejects it. Cobblestone with a good pickaxe: about 300–700.",
+  "f.autoClick.intervalMs": "Pause between clicks (ms)",
+  "f.autoClick.intervalMs.tip": "Wait between two clicks/cycles (50–60000). Very low values can get you kicked for spam.",
+  "f.autoClick.offsetY": "Block offset up/down",
+  "f.autoClick.offsetY.tip": "Shifts the target block up (+) or down (−) by up to 3 blocks, e.g. −1 for the block at your feet level when the server looks straight ahead. Default 0.",
+  "dc.title": "Discord bot",
+  "help.title": "New modules explained",
+  "help.sell": "Sells items automatically: once enough stacks of the listed items are in your inventory, the client sends the sell command, moves the items into the sell window and confirms. Only items on your list are touched. Check the server rules and test with a few items first.",
+  "help.inv": "Throws away stacks of the listed junk items (e.g. dirt, rotten_flesh). Never touches Auto-Sell items or allowed food. Items are gone for good – keep the list short and exact.",
+  "help.view": "How many chunks the server sends around you (2–32). Lower = less data and CPU on the Pi; the server's own limit always wins. Farms only run inside the area the server simulates.",
+  "help.click": "Clicks the block in front of you: left = mine, right = place/use, use = use the held item. The client never turns on its own – the direction comes from the server. Very fast clicking can get you kicked.",
+  "help.dc": "Control the client from Discord direct messages (!help lists the commands, !say sends chat/commands from your account). The bot token is stored encrypted on this device; whoever controls your Discord account or the bot token can control the client. Enable only with your own bot.",
+  "stc.title": "History charts",
+  "stc.tip": "Records a data point at the set interval (health, hunger, money, shards) and draws it as a chart. Hover to read values, click a point to pin it and compare it with now. Off = nothing is recorded.",
+  "stc.s.money": "Money",
+  "stc.s.shards": "Shards",
+  "stc.s.hp": "Health",
+  "stc.s.food": "Hunger",
+  "stc.none": "Not enough data yet.",
+  "stc.nomoney": "Enable money tracking in the settings (Money command + pattern).",
+  "stc.min": "min",
+  "stc.max": "max",
+  "stc.pin": "Pinned",
+  "stc.delta": "change to now",
+  "stc.hint": "hover = value, click = pin",
+  "stc.clear": "Delete history",
+  "stc.clearq": "Delete the recorded history of this account?",
+  "ops.title": "Security & system",
+  "ops.tip": "Optional protections and system information. Every part can be switched on or off.",
+  "ops.tf": "Two-factor login (2FA)",
+  "ops.tf.tip": "After the password, a 6-digit code from an authenticator app (Google Authenticator, Aegis, 2FAS …) is required. If you lose the app, you need access to the device: delete the 'totp' entry in data/config.json while the service is stopped.",
+  "ops.tf.on": "On",
+  "ops.tf.off": "Off",
+  "ops.tf.setup": "Set up",
+  "ops.tf.disable": "Disable",
+  "ops.tf.how": "Add this key manually in your authenticator app (type: time-based, 6 digits). Then enter the current code to confirm.",
+  "ops.tf.offhow": "Enter your password and a current code to disable 2FA.",
+  "ops.tf.code": "6-digit code",
+  "ops.go": "Confirm",
+  "ops.lg": "Login log",
+  "ops.lg.tip": "Stores time and IP of the last 50 sign-ins (also failed ones) on this device only.",
+  "ops.lg.none": "No entries.",
+  "ops.lg.ok": "OK",
+  "ops.lg.bad": "failed",
+  "ops.lg.clear": "Clear log",
+  "ops.hl": "Health page",
+  "ops.hl.tip": "Shows memory use, running time, internal delay and the self-test result. Refreshes every 5 s while the page is open.",
+  "ops.hl.ram": "RAM",
+  "ops.hl.up": "Running",
+  "ops.hl.lag": "Delay",
+  "ops.hl.acc": "Accounts",
+  "ops.hl.test": "Self-test",
+  "ops.hl.pending": "pending",
+  "ops.hl.ok": "passed ✓",
+  "ops.hl.fail": "FAILED:",
+  "ops.st": "Self-test after start",
+  "ops.st.tip": "15 s after every start the program checks its own files, the library and the web server. If this fails during the first 45 s after a browser update, the previous version is restored automatically.",
+  "ops.ram": "RAM limit",
+  "ops.ram.tip": "Soft limit for the whole program: from 80 % the history and log are shortened, from 95 % a warning is sent, above 100 % the program restarts cleanly (not within the first 10 minutes). It does not stop a single sudden spike.",
+  "ops.ram.mb": "Limit (MB, 96–2048)",
+  "ops.ram.restart": "Restart when exceeded",
+  "f.stats.enabled": "Record history",
+  "f.stats.enabled.tip": "Same as the switch in the History card.",
+  "f.stats.intervalMin": "History interval (minutes)",
+  "f.stats.intervalMin.tip": "How often a data point is recorded (1–60). Default 5.",
+  "f.stats.keepDays": "Keep history (days)",
+  "f.stats.keepDays.tip": "How long points are kept (1–14, at most 4000 points).",
+  "f.stats.money.enabled": "Track money",
+  "f.stats.money.enabled.tip": "Sends the money command at every interval and reads the reply from chat.",
+  "f.stats.money.command": "Money command",
+  "f.stats.money.command.tip": "Command that prints your balance, e.g. /bal.",
+  "f.stats.money.command.ph": "/bal",
+  "f.stats.money.pattern": "Money pattern (regex)",
+  "f.stats.money.pattern.tip": "Picks the number out of the reply; the first capture group with a value is used. Understands 1,234.50 / 1.5k / 2m. Adjust it to your server's reply line.",
+  "f.stats.money.pattern.ph": "\\\\$([\\\\d.,]+)",
+  "f.alerts.enabled": "Discord alerts",
+  "f.alerts.enabled.tip": "Sends a private Discord message on the events below. Needs the Discord bot (Security & System / Discord card) to be connected.",
+  "f.alerts.kick": "Alert: kick / ban / connection failures",
+  "f.alerts.kick.tip": "Message when the server kicks or bans the account or reconnecting keeps failing.",
+  "f.alerts.death": "Alert: death",
+  "f.alerts.death.tip": "Message when health drops to 0.",
+  "f.alerts.lowHp": "Alert: low health",
+  "f.alerts.lowHp.tip": "Message when health is at or below the value below.",
+  "f.alerts.hp": "Low-health alert at (health points)",
+  "f.alerts.hp.tip": "20 = 10 hearts. 1–19. Default 6.",
+  "f.alerts.failAfter": "Alert after failed connects",
+  "f.alerts.failAfter.tip": "Number of failed connection attempts in a row before an alert is sent (1–50). Default 3.",
+  "f.emergency.enabled": "Emergency rule",
+  "f.emergency.enabled.tip": "When health is at or below the value below, the action runs once. It re-arms after health recovers by more than 4 points.",
+  "f.emergency.action": "Emergency action",
+  "f.emergency.action.tip": "disconnect = leave the server and do NOT reconnect automatically (press Connect to resume); command = send the command below instead.",
+  "f.emergency.hp": "Emergency at (health points)",
+  "f.emergency.hp.tip": "20 = 10 hearts. 1–19. Default 4.",
+  "f.emergency.command": "Emergency command",
+  "f.emergency.command.tip": "Chat text or /command sent when the rule triggers, e.g. /home. Only used with action = command.",
+  "f.emergency.command.ph": "/home",
+  "help.stats": "Draws health, hunger, money and shards over time. Hover to read a value, click to pin a point and compare it with now; 6 h / 24 h / 7 d. Money needs a command whose reply contains your balance. Costs 1–3 MB RAM; off = nothing recorded.",
+  "help.sec": "Optional 2FA login, a log of the last sign-ins, a health page (RAM, running time), a self-test after every start (with automatic rollback after a bad update) and a soft RAM limit. Each part has its own switch.",
+  "dc.tip": "A private-message bot: you control the client and read the chat from Discord direct messages. Commands start with ! (send !help). Only messages from your own user ID are accepted. Create a bot in the Discord Developer Portal, add it to a server you share with it, and allow DMs from that server.",
+  "dc.on": "Enable bot",
+  "dc.token": "Bot token",
+  "dc.token.tip": "Token of your Discord bot (Developer Portal → Bot → Reset Token). It is stored only on this device and never shown again. Leave empty to keep the saved token.",
+  "dc.token.ph": "paste bot token",
+  "dc.token.set": "saved – leave empty to keep",
+  "dc.user": "Your Discord user ID",
+  "dc.user.tip": "Your numeric user ID (Discord settings → Advanced → Developer Mode on, then right-click your name → Copy User ID). Only you can control the client.",
+  "dc.live": "Forward chat live",
+  "dc.live.tip": "Sends new chat lines to your DM, bundled every few seconds. Can also be switched with !live on|off.",
+  "dc.save": "Save",
+  "dc.clear": "Remove token",
+  "dc.clearq": "Remove the saved bot token and switch the bot off?",
+  "dc.st.off": "Off",
+  "dc.st.connecting": "Connecting …",
+  "dc.st.ok": "Connected",
+  "dc.st.error": "Error",
+  "sell.title": "Auto-Sell",
+  "sell.tip": "When your inventory holds enough stacks of the allowed items, the client sends the sell command, shift-clicks those items into the sell window and clicks the green confirm item. Pauses eating, jumping and shard queries meanwhile.",
+  "sell.busy": "Selling …",
+  "f.autoSell.items": "Items to sell (item names)",
+  "f.autoSell.items.tip": "Comma-separated item names, e.g. diamond, emerald, cobblestone. Only these are put into the sell window. Empty = nothing is sold.",
+  "f.autoSell.items.ph": "diamond, emerald, …",
+  "f.autoSell.command": "Sell command",
+  "f.autoSell.command.tip": "Command that opens the sell window. Default /sell.",
+  "f.autoSell.confirmItems": "Green confirm item (item names)",
+  "f.autoSell.confirmItems.tip": "Item names of the green accept button in the sell window. Any item whose name starts with lime_ or green_ is also accepted.",
+  "f.autoSell.minStacks": "Sell at this many stacks or more",
+  "f.autoSell.minStacks.tip": "Number of inventory slots with allowed items needed before selling (1–36). Default 1.",
+  "f.autoSell.intervalSec": "Pause after a sale (sec.)",
+  "f.autoSell.intervalSec.tip": "Minimum wait before the next sale (5–3600). After a failed try it waits 30 s.",
+  "eat.title": "Auto-Eat",
+  "eat.tip": "Eats allowed food from the hotbar when hunger or health falls below your limits, then switches straight back to the previous item. Pauses while the server has a menu or chest open. Hotkey: the key set in the settings (default E) while the page is focused and no input field is active.",
+  "eat.busy": "Eating …",
+  "eat.menu": "Paused (menu open)",
+  "f.autoEat.hunger": "Eat at this many drumsticks or fewer",
+  "f.autoEat.hunger.tip": "Auto-Eat starts when hunger is at or below this many drumsticks (1–10; one drumstick = 2 hunger points). Default 6.",
+  "f.autoEat.minHealth": "Emergency: eat at this health or lower",
+  "f.autoEat.minHealth.tip": "Health points (20 = 10 hearts). At or below this value the client eats immediately, even while the AFK sequence is still running. 0 = off. Eating only works while hunger is below 20.",
+  "f.autoEat.items": "Allowed food (item names)",
+  "f.autoEat.items.tip": "Comma-separated item names, e.g. cooked_beef, bread. Only these are eaten; the order is the priority. Items not in the list (e.g. golden_apple, rotten_flesh) are never eaten.",
+  "f.autoEat.items.ph": "cooked_beef, bread, …",
+  "f.autoEat.hotkey": "Hotkey for Auto-Eat",
+  "f.autoEat.hotkey.tip": "A single letter or digit. Pressing it on this page toggles Auto-Eat (not while typing in a field). The client itself has no keyboard in the game.",
+  "st.auth": "Login storage",
+  "auth.enc": "encrypted ✓",
+  "auth.plain": "not encrypted yet",
+  "auth.none": "no login saved",
+  "acc.label": "Account",
+  "acc.default": "Account",
+  "acc.add.title": "Add account",
+  "acc.del.title": "Remove this account",
+  "acc.addq": "Name of the new account (optional):",
+  "acc.delq": "Remove account \"{n}\"? Its settings and saved login are deleted.",
+  "f.name": "Account name",
+  "f.name.tip": "Only a label for the account switcher at the top. Empty = the Microsoft e-mail is shown.",
+  "f.proxy.type": "Proxy type",
+  "f.proxy.type.tip": "Route this account's game connection through a proxy so several accounts can use different IP addresses. none = direct. socks5 or http (CONNECT). The Microsoft login itself always goes out directly. Up to 5 accounts.",
+  "f.proxy.host": "Proxy host",
+  "f.proxy.host.tip": "Address of the proxy server, e.g. 203.0.113.5 or proxy.example.com.",
+  "f.proxy.host.ph": "proxy.example.com",
+  "f.proxy.port": "Proxy port",
+  "f.proxy.port.tip": "Port of the proxy server, e.g. 1080 (SOCKS5) or 8080 (HTTP).",
+  "f.proxy.username": "Proxy username",
+  "f.proxy.username.tip": "Only if the proxy needs a login. Leave empty otherwise.",
+  "f.proxy.password": "Proxy password",
+  "f.proxy.password.tip": "Only if the proxy needs a login. Leave empty to keep the saved password. It is stored on the device in the config file and never sent back to the browser.",
+  "f.proxy.password.ph": "(unchanged)",
+  "move.title": "Jump / wiggle",
+  "move.tip": "Anti-AFK-kick: at the set interval the client wiggles (turns its head or takes a tiny step and back) and/or jumps. It sends movement packets, so unlike the rest of the client it is NOT motionless. Not during the menu, while eating, or (by default) while /afk is active.",
+  "move.busy": "Moving …",
+  "f.move.intervalSec": "Jump/wiggle interval (seconds)",
+  "f.move.intervalSec.tip": "How often to jump/wiggle (5–3600, with about ±15% random variation). Pick a value below the server's AFK-kick time.",
+  "f.move.jump": "Jump",
+  "f.move.jump.tip": "Include a jump with game-like physics. Assumes the client stands on solid ground; in water or in the air the server may set it back.",
+  "f.move.wiggle": "Wiggle mode",
+  "f.move.wiggle.tip": "look: briefly turn the head left/right. step: a tiny step (0.3 blocks) and back. off: no wiggle.",
+  "f.move.duringAfk": "Also move while /afk is active",
+  "f.move.duringAfk.tip": "Off (recommended): no moving while Auto-AFK is in the /afk state, because movement usually ends the server's AFK mode. Only turn on if your server needs it.",
+  "sh.title": "Shard tracker",
+  "sh.tip": "Tracks your shards over time and shows the history of the last 24 hours. Source 'chat': sends a command at the set interval and reads the reply. Source 'scoreboard': reads the value from the sidebar. The pattern (regular expression) picks the number out of the text.",
+  "sh.track": "Tracking",
+  "sh.now": "Measure now",
+  "sh.none": "No measurement yet",
+  "sh.h": "/h",
+  "sh.d": "/day",
+  "f.shards.source": "Shard source",
+  "f.shards.source.tip": "chat: send the command below every interval and read the reply. scoreboard: read the sidebar, no command needed (if the server shows shards there).",
+  "f.shards.command": "Shard command",
+  "f.shards.command.tip": "Command that prints your shards in chat, e.g. /shards. Only used for source 'chat'.",
+  "f.shards.command.ph": "/shards",
+  "f.shards.pattern": "Shard pattern (regex)",
+  "f.shards.pattern.tip": "Regular expression that picks the number out of the text; the first capture group with a value is used. Understands 1,234 / 1.234 / 1.5k / 2m. Default fits texts like 'Shards: 1,234' or '1,234 shards'.",
+  "f.shards.pattern.ph": "([\\d.,]+) shards",
+  "f.shards.intervalMin": "Shard interval (minutes)",
+  "f.shards.intervalMin.tip": "How often the value is measured (1–1440). Default 5. Short intervals send commands often – some servers dislike that.",
   "errPrefix": "Error",
   "lang.aria": "Language",
   "st.online": "Online",
@@ -485,6 +837,8 @@ const I18N = {
   "chat.clear.title": "Anzeige leeren",
   "chat.clear": "Leeren",
   "chat.ph": "Nachricht oder /befehl …",
+  "chat.hint": "Befehle, die du nutzen kannst:",
+  "chat.hint2": "· Text ohne / wird als Chat gesendet.",
   "chat.aria": "Nachricht oder Befehl",
   "chat.send": "Senden",
   "set.title": "Einstellungen",
@@ -557,6 +911,213 @@ const I18N = {
   "f.autoConnect.tip": "Verbindet nach Neustart des Raspberry Pi oder des Dienstes automatisch mit dem Server.",
   "f.web.lanOnly": "Nur Zugriff aus dem Heimnetz erlauben",
   "f.web.lanOnly.tip": "Empfohlen. Das Web-Interface ist dann nur aus deinem lokalen Netzwerk (und VPN wie Tailscale) erreichbar – nie direkt aus dem Internet.",
+  "inv.title": "Inventar-Manager",
+  "inv.tip": "Wirft ganze Stacks der Items, die du nicht willst, automatisch weg. Fasst nie Auto-Sell-Items oder (bei aktivem Auto-Eat) erlaubtes Essen an. Pausiert bei offenem Menü, beim Essen und Verkaufen.",
+  "inv.busy": "Wirft weg …",
+  "f.invMgr.items": "Wegzuwerfende Items (Item-Namen)",
+  "f.invMgr.items.tip": "Item-Namen mit Komma getrennt, z. B. rotten_flesh, cobblestone, dirt. Sie werden weggeworfen, sobald sie im Inventar liegen. Leer = nichts wird weggeworfen.",
+  "f.invMgr.items.ph": "rotten_flesh, dirt, …",
+  "f.viewDistance": "Sichtweite (Chunks)",
+  "f.viewDistance.tip": "Wie viele Chunks um dich herum der Server sendet (2–32, ein Chunk = 16 Blöcke). Farmen laufen nur in geladenen Chunks. Die Sichtweite des Servers ist die Obergrenze; seine Simulationsdistanz kann der Client nicht ändern. Höhere Werte brauchen mehr Netzwerk und CPU am Pi. Standard 10.",
+  "click.title": "Auto-Clicker",
+  "click.tip": "Klickt automatisch, z. B. für Cobblestone-Farmen. left = baut den Block vor dir ab, right = Rechtsklick auf diesen Block, use = benutzt das gehaltene Item. Ziel ist der Block in der Richtung, in die der Server dich gedreht hat (der Client dreht sich nie selbst). Pausiert bei Menü, Essen, Springen, Verkaufen und Wegwerfen.",
+  "f.autoClick.mode": "Klick-Art",
+  "f.autoClick.mode.tip": "left: Block vor dir abbauen (Start, Halten, Ende). right: Rechtsklick auf diesen Block (setzen, Knopf, öffnen). use: gehaltenes Item in der Luft benutzen.",
+  "f.autoClick.holdMs": "Abbauzeit (ms)",
+  "f.autoClick.holdMs.tip": "Nur bei left: So lange wird der Block abgebaut, bevor er gebrochen wird (50–30000). Muss mindestens der echten Abbauzeit mit deinem Werkzeug entsprechen, sonst lehnt der Server ab. Cobblestone mit gutem Spitzhacken: etwa 300–700.",
+  "f.autoClick.intervalMs": "Pause zwischen Klicks (ms)",
+  "f.autoClick.intervalMs.tip": "Wartezeit zwischen zwei Klicks bzw. Abläufen (50–60000). Sehr kleine Werte können wegen Spam zum Kick führen.",
+  "f.autoClick.offsetY": "Block-Versatz hoch/runter",
+  "f.autoClick.offsetY.tip": "Verschiebt den Zielblock um bis zu 3 Blöcke nach oben (+) oder unten (−), z. B. −1 für den Block auf Fußhöhe, wenn der Server geradeaus schaut. Standard 0.",
+  "dc.title": "Discord-Bot",
+  "help.title": "Neue Module erklärt",
+  "help.sell": "Verkauft automatisch: Sobald genug Stacks der gelisteten Items im Inventar liegen, sendet der Client den Verkaufsbefehl, legt die Items ins Verkaufsfenster und bestätigt. Angefasst werden nur Items deiner Liste. Server-Regeln prüfen und zuerst mit wenigen Items testen.",
+  "help.inv": "Wirft Stacks der gelisteten Müll-Items weg (z. B. dirt, rotten_flesh). Fasst nie Auto-Sell-Items oder erlaubtes Essen an. Weggeworfene Items sind weg – Liste kurz und genau halten.",
+  "help.view": "Wie viele Chunks der Server um dich herum sendet (2–32). Weniger = weniger Daten und CPU-Last auf dem Pi; das Limit des Servers gilt immer. Farmen laufen nur im vom Server simulierten Bereich.",
+  "help.click": "Klickt auf den Block vor dir: left = abbauen, right = platzieren/benutzen, use = gehaltenes Item benutzen. Der Client dreht sich nie selbst – die Richtung kommt vom Server. Sehr schnelles Klicken kann zum Kick führen.",
+  "help.dc": "Steuerung des Clients per Discord-DM (!help zeigt die Befehle, !say sendet Chat/Befehle von deinem Konto). Der Bot-Token liegt verschlüsselt auf diesem Gerät; wer dein Discord-Konto oder den Token kontrolliert, kontrolliert den Client. Nur mit eigenem Bot aktivieren.",
+  "stc.title": "Verlaufsdiagramme",
+  "stc.tip": "Speichert im eingestellten Intervall einen Messpunkt (Gesundheit, Hunger, Geld, Shards) und zeichnet ihn als Diagramm. Darüberfahren zeigt die Werte, Klick hält einen Punkt fest und vergleicht ihn mit jetzt. Aus = nichts wird aufgezeichnet.",
+  "stc.s.money": "Geld",
+  "stc.s.shards": "Shards",
+  "stc.s.hp": "Gesundheit",
+  "stc.s.food": "Hunger",
+  "stc.none": "Noch nicht genug Daten.",
+  "stc.nomoney": "Geld-Verfolgung in den Einstellungen aktivieren (Geld-Befehl + Muster).",
+  "stc.min": "min",
+  "stc.max": "max",
+  "stc.pin": "Festgehalten",
+  "stc.delta": "Änderung bis jetzt",
+  "stc.hint": "Darüberfahren = Wert, Klick = festhalten",
+  "stc.clear": "Verlauf löschen",
+  "stc.clearq": "Aufgezeichneten Verlauf dieses Accounts löschen?",
+  "ops.title": "Sicherheit & System",
+  "ops.tip": "Optionale Schutzfunktionen und Systeminfos. Jeder Teil lässt sich an- oder ausschalten.",
+  "ops.tf": "Zwei-Faktor-Anmeldung (2FA)",
+  "ops.tf.tip": "Nach dem Passwort wird ein 6-stelliger Code aus einer Authenticator-App (Google Authenticator, Aegis, 2FAS …) verlangt. Bei Verlust der App brauchst du Zugriff auf das Gerät: Eintrag 'totp' in data/config.json löschen, solange der Dienst gestoppt ist.",
+  "ops.tf.on": "An",
+  "ops.tf.off": "Aus",
+  "ops.tf.setup": "Einrichten",
+  "ops.tf.disable": "Deaktivieren",
+  "ops.tf.how": "Trage diesen Schlüssel manuell in deiner Authenticator-App ein (Typ: zeitbasiert, 6 Stellen). Gib dann den aktuellen Code zur Bestätigung ein.",
+  "ops.tf.offhow": "Gib dein Passwort und einen aktuellen Code ein, um 2FA zu deaktivieren.",
+  "ops.tf.code": "6-stelliger Code",
+  "ops.go": "Bestätigen",
+  "ops.lg": "Anmelde-Protokoll",
+  "ops.lg.tip": "Speichert Zeit und IP der letzten 50 Anmeldungen (auch fehlgeschlagene) nur auf diesem Gerät.",
+  "ops.lg.none": "Keine Einträge.",
+  "ops.lg.ok": "OK",
+  "ops.lg.bad": "fehlgeschlagen",
+  "ops.lg.clear": "Protokoll löschen",
+  "ops.hl": "Gesundheitsseite",
+  "ops.hl.tip": "Zeigt Speicherverbrauch, Laufzeit, interne Verzögerung und das Ergebnis des Selbsttests. Aktualisiert alle 5 s, solange die Seite offen ist.",
+  "ops.hl.ram": "RAM",
+  "ops.hl.up": "Läuft seit",
+  "ops.hl.lag": "Verzögerung",
+  "ops.hl.acc": "Accounts",
+  "ops.hl.test": "Selbsttest",
+  "ops.hl.pending": "steht aus",
+  "ops.hl.ok": "bestanden ✓",
+  "ops.hl.fail": "FEHLGESCHLAGEN:",
+  "ops.st": "Selbsttest nach dem Start",
+  "ops.st.tip": "15 s nach jedem Start prüft das Programm seine Dateien, die Bibliothek und den Webserver. Schlägt das in den ersten 45 s nach einem Browser-Update fehl, wird die vorherige Version automatisch wiederhergestellt.",
+  "ops.ram": "RAM-Grenze",
+  "ops.ram.tip": "Weiche Grenze für das ganze Programm: ab 80 % werden Verlauf und Log gekürzt, ab 95 % kommt eine Warnung, über 100 % startet das Programm sauber neu (nicht in den ersten 10 Minuten). Einen einzelnen plötzlichen Ausschlag verhindert sie nicht.",
+  "ops.ram.mb": "Grenze (MB, 96–2048)",
+  "ops.ram.restart": "Bei Überschreitung neu starten",
+  "f.stats.enabled": "Verlauf aufzeichnen",
+  "f.stats.enabled.tip": "Wie der Schalter in der Verlauf-Karte.",
+  "f.stats.intervalMin": "Verlauf-Intervall (Minuten)",
+  "f.stats.intervalMin.tip": "Wie oft ein Messpunkt gespeichert wird (1–60). Standard 5.",
+  "f.stats.keepDays": "Verlauf behalten (Tage)",
+  "f.stats.keepDays.tip": "Wie lange Punkte gespeichert bleiben (1–14, höchstens 4000 Punkte).",
+  "f.stats.money.enabled": "Geld verfolgen",
+  "f.stats.money.enabled.tip": "Sendet im Intervall den Geld-Befehl und liest die Antwort aus dem Chat.",
+  "f.stats.money.command": "Geld-Befehl",
+  "f.stats.money.command.tip": "Befehl, der dein Guthaben ausgibt, z. B. /bal.",
+  "f.stats.money.command.ph": "/bal",
+  "f.stats.money.pattern": "Geld-Muster (Regex)",
+  "f.stats.money.pattern.tip": "Holt die Zahl aus der Antwort; die erste Gruppe mit Wert zählt. Versteht 1,234.50 / 1.5k / 2m. An die Antwortzeile deines Servers anpassen.",
+  "f.stats.money.pattern.ph": "\\\\$([\\\\d.,]+)",
+  "f.alerts.enabled": "Discord-Alarme",
+  "f.alerts.enabled.tip": "Sendet bei den folgenden Ereignissen eine private Discord-Nachricht. Der Discord-Bot muss verbunden sein.",
+  "f.alerts.kick": "Alarm: Kick / Bann / Verbindungsfehler",
+  "f.alerts.kick.tip": "Nachricht, wenn der Server kickt oder bannt oder das Wiederverbinden immer wieder scheitert.",
+  "f.alerts.death": "Alarm: Tod",
+  "f.alerts.death.tip": "Nachricht, wenn die Lebenspunkte auf 0 fallen.",
+  "f.alerts.lowHp": "Alarm: niedrige Lebenspunkte",
+  "f.alerts.lowHp.tip": "Nachricht bei diesem Wert oder darunter.",
+  "f.alerts.hp": "Alarm bei Lebenspunkten",
+  "f.alerts.hp.tip": "20 = 10 Herzen. 1–19. Standard 6.",
+  "f.alerts.failAfter": "Alarm nach fehlgeschlagenen Verbindungen",
+  "f.alerts.failAfter.tip": "Anzahl fehlgeschlagener Versuche in Folge, bevor ein Alarm kommt (1–50). Standard 3.",
+  "f.emergency.enabled": "Notfall-Regel",
+  "f.emergency.enabled.tip": "Bei diesem Wert oder darunter läuft die Aktion einmal. Sie wird wieder scharf, wenn sich die Lebenspunkte um mehr als 4 erholen.",
+  "f.emergency.action": "Notfall-Aktion",
+  "f.emergency.action.tip": "disconnect = Server verlassen und NICHT automatisch wiederverbinden (mit Verbinden fortsetzen); command = stattdessen den Befehl unten senden.",
+  "f.emergency.hp": "Notfall bei Lebenspunkten",
+  "f.emergency.hp.tip": "20 = 10 Herzen. 1–19. Standard 4.",
+  "f.emergency.command": "Notfall-Befehl",
+  "f.emergency.command.tip": "Chat-Text oder /Befehl, der bei Auslösung gesendet wird, z. B. /home. Nur bei Aktion = command.",
+  "f.emergency.command.ph": "/home",
+  "help.stats": "Zeichnet Gesundheit, Hunger, Geld und Shards über die Zeit. Darüberfahren zeigt einen Wert, Klick hält einen Punkt fest und vergleicht ihn mit jetzt; 6 h / 24 h / 7 d. Geld braucht einen Befehl, dessen Antwort dein Guthaben enthält. Kostet 1–3 MB RAM; aus = nichts wird aufgezeichnet.",
+  "help.sec": "Optionale 2FA-Anmeldung, ein Protokoll der letzten Anmeldungen, eine Gesundheitsseite (RAM, Laufzeit), ein Selbsttest nach jedem Start (mit automatischem Rückfall nach einem fehlerhaften Update) und eine weiche RAM-Grenze. Jeder Teil hat einen eigenen Schalter.",
+  "dc.tip": "Ein Bot für private Nachrichten: Du steuerst den Client und liest den Chat per Discord-DM. Befehle beginnen mit ! (schick !help). Nur Nachrichten deiner eigenen Nutzer-ID werden angenommen. Erstelle einen Bot im Discord Developer Portal, füge ihn zu einem gemeinsamen Server hinzu und erlaube DMs von diesem Server.",
+  "dc.on": "Bot einschalten",
+  "dc.token": "Bot-Token",
+  "dc.token.tip": "Token deines Discord-Bots (Developer Portal → Bot → Reset Token). Er wird nur auf diesem Gerät gespeichert und nie wieder angezeigt. Leer lassen, um den gespeicherten Token zu behalten.",
+  "dc.token.ph": "Bot-Token einfügen",
+  "dc.token.set": "gespeichert – leer lassen zum Behalten",
+  "dc.user": "Deine Discord-Nutzer-ID",
+  "dc.user.tip": "Deine numerische Nutzer-ID (Discord-Einstellungen → Erweitert → Entwicklermodus an, dann Rechtsklick auf deinen Namen → Nutzer-ID kopieren). Nur du kannst den Client steuern.",
+  "dc.live": "Chat live weiterleiten",
+  "dc.live.tip": "Schickt neue Chatzeilen gebündelt alle paar Sekunden an deine DM. Lässt sich auch mit !live on|off schalten.",
+  "dc.save": "Speichern",
+  "dc.clear": "Token entfernen",
+  "dc.clearq": "Gespeicherten Bot-Token entfernen und den Bot ausschalten?",
+  "dc.st.off": "Aus",
+  "dc.st.connecting": "Verbinde …",
+  "dc.st.ok": "Verbunden",
+  "dc.st.error": "Fehler",
+  "sell.title": "Auto-Sell",
+  "sell.tip": "Hat dein Inventar genug Stacks der erlaubten Items, sendet der Client den Verkaufsbefehl, legt die Items per Shift-Klick ins Verkaufsfenster und klickt das grüne Bestätigungs-Item. Essen, Springen und Shard-Abfragen pausieren so lange.",
+  "sell.busy": "Verkauft …",
+  "f.autoSell.items": "Zu verkaufende Items (Item-Namen)",
+  "f.autoSell.items.tip": "Item-Namen mit Komma getrennt, z. B. diamond, emerald, cobblestone. Nur diese kommen ins Verkaufsfenster. Leer = nichts wird verkauft.",
+  "f.autoSell.items.ph": "diamond, emerald, …",
+  "f.autoSell.command": "Verkaufsbefehl",
+  "f.autoSell.command.tip": "Befehl, der das Verkaufsfenster öffnet. Standard /sell.",
+  "f.autoSell.confirmItems": "Grünes Bestätigungs-Item (Item-Namen)",
+  "f.autoSell.confirmItems.tip": "Item-Namen des grünen Annehmen-Knopfs im Verkaufsfenster. Jedes Item, dessen Name mit lime_ oder green_ beginnt, wird ebenfalls akzeptiert.",
+  "f.autoSell.minStacks": "Verkaufen ab so vielen Stacks",
+  "f.autoSell.minStacks.tip": "Anzahl Inventarplätze mit erlaubten Items, ab der verkauft wird (1–36). Standard 1.",
+  "f.autoSell.intervalSec": "Pause nach Verkauf (Sek.)",
+  "f.autoSell.intervalSec.tip": "Mindestwartezeit bis zum nächsten Verkauf (5–3600). Nach einem Fehlversuch 30 s.",
+  "eat.title": "Auto-Eat",
+  "eat.tip": "Isst erlaubtes Essen aus der Hotbar, wenn Hunger oder Leben unter deinen Grenzen liegen, und wechselt sofort zurück auf das vorherige Item. Pausiert, solange der Server ein Menü oder eine Truhe offen hat. Hotkey: die in den Einstellungen gewählte Taste (Standard E), wenn die Seite aktiv ist und kein Eingabefeld fokussiert ist.",
+  "eat.busy": "Isst …",
+  "eat.menu": "Pausiert (Menü offen)",
+  "f.autoEat.hunger": "Essen ab so vielen Hungerkeulen oder weniger",
+  "f.autoEat.hunger.tip": "Auto-Eat startet, wenn der Hunger bei dieser Zahl Keulen oder darunter liegt (1–10; eine Keule = 2 Hungerpunkte). Standard 6.",
+  "f.autoEat.minHealth": "Notfall: essen bei diesen Lebenspunkten oder weniger",
+  "f.autoEat.minHealth.tip": "Lebenspunkte (20 = 10 Herzen). Bei diesem Wert oder darunter isst der Client sofort, auch während der AFK-Ablauf noch läuft. 0 = aus. Essen geht nur, solange der Hunger unter 20 liegt.",
+  "f.autoEat.items": "Erlaubtes Essen (Item-Namen)",
+  "f.autoEat.items.tip": "Item-Namen mit Komma getrennt, z. B. cooked_beef, bread. Nur diese werden gegessen; die Reihenfolge ist die Priorität. Alles andere (z. B. golden_apple, rotten_flesh) wird nie gegessen.",
+  "f.autoEat.items.ph": "cooked_beef, bread, …",
+  "f.autoEat.hotkey": "Hotkey für Auto-Eat",
+  "f.autoEat.hotkey.tip": "Ein einzelner Buchstabe oder eine Ziffer. Drücken auf dieser Seite schaltet Auto-Eat um (nicht beim Tippen in einem Feld). Der Client selbst hat im Spiel keine Tastatur.",
+  "st.auth": "Login-Speicher",
+  "auth.enc": "verschlüsselt ✓",
+  "auth.plain": "noch nicht verschlüsselt",
+  "auth.none": "kein Login gespeichert",
+  "acc.label": "Account",
+  "acc.default": "Account",
+  "acc.add.title": "Account hinzufügen",
+  "acc.del.title": "Diesen Account entfernen",
+  "acc.addq": "Name des neuen Accounts (optional):",
+  "acc.delq": "Account \"{n}\" entfernen? Einstellungen und gespeicherter Login werden gelöscht.",
+  "f.name": "Account-Name",
+  "f.name.tip": "Nur eine Beschriftung für die Account-Auswahl oben. Leer = die Microsoft-E-Mail wird angezeigt.",
+  "f.proxy.type": "Proxy-Typ",
+  "f.proxy.type.tip": "Leitet die Spielverbindung dieses Accounts über einen Proxy, damit mehrere Accounts verschiedene IP-Adressen nutzen können. none = direkt. socks5 oder http (CONNECT). Die Microsoft-Anmeldung selbst läuft immer direkt. Bis zu 5 Accounts.",
+  "f.proxy.host": "Proxy-Host",
+  "f.proxy.host.tip": "Adresse des Proxy-Servers, z. B. 203.0.113.5 oder proxy.beispiel.de.",
+  "f.proxy.host.ph": "proxy.beispiel.de",
+  "f.proxy.port": "Proxy-Port",
+  "f.proxy.port.tip": "Port des Proxy-Servers, z. B. 1080 (SOCKS5) oder 8080 (HTTP).",
+  "f.proxy.username": "Proxy-Benutzer",
+  "f.proxy.username.tip": "Nur nötig, wenn der Proxy eine Anmeldung verlangt. Sonst leer lassen.",
+  "f.proxy.password": "Proxy-Passwort",
+  "f.proxy.password.tip": "Nur nötig, wenn der Proxy eine Anmeldung verlangt. Leer lassen = gespeichertes Passwort behalten. Es liegt im Gerät in der Konfigurationsdatei und wird nie an den Browser zurückgesendet.",
+  "f.proxy.password.ph": "(unverändert)",
+  "move.title": "Springen / Wackeln",
+  "move.tip": "Gegen AFK-Kick: im eingestellten Intervall wackelt der Client (dreht kurz den Kopf oder macht einen winzigen Schritt und zurück) und/oder springt. Er sendet dabei Bewegungspakete und ist damit – anders als der Rest des Clients – NICHT bewegungslos. Nicht bei offenem Menü, beim Essen oder (standardmäßig) im /afk-Zustand.",
+  "move.busy": "Bewegt sich …",
+  "f.move.intervalSec": "Spring-/Wackel-Intervall (Sekunden)",
+  "f.move.intervalSec.tip": "Wie oft gesprungen/gewackelt wird (5–3600, mit etwa ±15 % Zufall). Wähle einen Wert unter der AFK-Kickzeit des Servers.",
+  "f.move.jump": "Springen",
+  "f.move.jump.tip": "Mit einem Sprung nach Spielphysik. Setzt voraus, dass der Client auf festem Boden steht; im Wasser oder in der Luft kann der Server ihn zurücksetzen.",
+  "f.move.wiggle": "Wackel-Art",
+  "f.move.wiggle.tip": "look: Kopf kurz nach links/rechts drehen. step: winziger Schritt (0,3 Blöcke) und zurück. off: kein Wackeln.",
+  "f.move.duringAfk": "Auch im /afk-Zustand bewegen",
+  "f.move.duringAfk.tip": "Aus (empfohlen): keine Bewegung, solange Auto-AFK im /afk-Zustand ist, weil Bewegung den AFK-Modus des Servers meist beendet. Nur einschalten, wenn dein Server es braucht.",
+  "sh.title": "Shard-Tracker",
+  "sh.tip": "Verfolgt deine Shards über die Zeit und zeigt den Verlauf der letzten 24 Stunden. Quelle 'chat': sendet im eingestellten Intervall einen Befehl und liest die Antwort. Quelle 'scoreboard': liest den Wert aus der Sidebar. Das Muster (regulärer Ausdruck) holt die Zahl aus dem Text.",
+  "sh.track": "Erfassung",
+  "sh.now": "Jetzt messen",
+  "sh.none": "Noch keine Messung",
+  "sh.h": "/Std.",
+  "sh.d": "/Tag",
+  "f.shards.source": "Shard-Quelle",
+  "f.shards.source.tip": "chat: sendet den Befehl unten im Intervall und liest die Antwort. scoreboard: liest die Sidebar, kein Befehl nötig (wenn der Server die Shards dort zeigt).",
+  "f.shards.command": "Shard-Befehl",
+  "f.shards.command.tip": "Befehl, der deine Shards im Chat ausgibt, z. B. /shards. Nur für die Quelle 'chat'.",
+  "f.shards.command.ph": "/shards",
+  "f.shards.pattern": "Shard-Muster (Regex)",
+  "f.shards.pattern.tip": "Regulärer Ausdruck, der die Zahl aus dem Text holt; die erste Gruppe mit Wert zählt. Versteht 1,234 / 1.234 / 1.5k / 2m. Standard passt auf Texte wie 'Shards: 1,234' oder '1,234 Shards'.",
+  "f.shards.pattern.ph": "([\\d.,]+) shards",
+  "f.shards.intervalMin": "Shard-Intervall (Minuten)",
+  "f.shards.intervalMin.tip": "Wie oft gemessen wird (1–1440). Standard 5. Kurze Intervalle senden oft Befehle – manche Server mögen das nicht.",
   "errPrefix": "Fehler",
   "lang.aria": "Sprache",
   "st.online": "Online",
@@ -612,6 +1173,14 @@ const LS_KEY = 'stasiscore-lang';
 let lang = 'en';   // default: English
 try { const v = localStorage.getItem(LS_KEY); if (v === 'de' || v === 'en') lang = v; } catch { /* storage unavailable */ }
 const t = (k, p = {}) => String(I18N[lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => p[n] ?? '');
+function renderHint() {   // grey hint under the console: commands from your settings (click = insert into the input)
+  const h = $('#cmdHint'); if (!h || !cfg) return;
+  const sh = cfg.shards && cfg.shards.enabled && cfg.shards.source === 'chat' ? cfg.shards.command : '';
+  const list = [...new Set([cfg.afk.command, cfg.afk.lobbyCommand, sh, '/help'].map(x => String(x || '').trim()).filter(Boolean))];
+  h.textContent = ''; h.append(t('chat.hint') + ' ');
+  for (const c of list) { const b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = () => { const i = $('#msg'); i.value = c; i.focus(); }; h.append(b); }
+  h.append(' ' + t('chat.hint2'));
+}
 function applyLang() {   // updates all static texts in place – no state or input values are touched
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = t(e.dataset.i18n); });
@@ -620,14 +1189,26 @@ function applyLang() {   // updates all static texts in place – no state or in
   document.querySelectorAll('[data-i18n-title]').forEach(e => { e.title = t(e.dataset.i18nTitle); });
   document.querySelectorAll('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.i18nAria)); });
   $('#lang').value = lang;
+  renderHint();
+  fillAccSel();
+  renderDiscord();
+  renderOps(); drawStats();
+}
+function renderDiscord() {
+  if (!dcv) return;
+  $('#dcState').textContent = t('dc.st.' + dcv.state) + (dcv.state === 'ok' && dcv.bot ? ' · ' + dcv.bot : '') + (dcv.err ? ' – ' + dcv.err : '');
+  if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('#dcCard')) { $('#dcOn').checked = dcv.enabled; $('#dcUser').value = dcv.userId; $('#dcLive').checked = dcv.live; }
+  $('#dcToken').placeholder = t(dcv.tokenSet ? 'dc.token.set' : 'dc.token.ph');
+  $('#bDcClear').hidden = !dcv.tokenSet;
 }
 
-const api = (p, b) => fetch('/api/' + p, { method: 'POST', headers: { 'X-Requested-With': 'afk-panel', 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) })
+const api = (p, b) => fetch('/api/' + p, { method: 'POST', headers: { 'X-Requested-With': 'afk-panel', 'Content-Type': 'application/json' }, body: JSON.stringify({ acc: cur, ...(b || {}) }) })
   .then(r => r.json().catch(() => ({})).then(j => { if (r.status === 401 && !/passw/i.test(j.error || '')) { location.reload(); } if (!r.ok) throw new Error(j.error || (t('errPrefix') + ' ' + r.status)); return j; }));
 let toastT;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2800); }
 const act = (p, b) => api(p, b).catch(e => toast(e.message));
-let st = null, cfg = null;
+let dcv = null;
+let st = null, cfg = null, cur = null, store = {}, order = [], wantSel = null;   // st/cfg/sh = Daten des gewählten Accounts
 
 /* ---------- Info-Tooltips (Maus, Tastatur, Touch) ---------- */
 const tip = $('#tip'); let tipT;
@@ -667,6 +1248,11 @@ function render() {
   $('#ring').className = 'ring ' + M[1];
   $('#afkMain').textContent = M[0];
   $('#afkSub').textContent = M[2] + (a.attempts ? t('afk.attempt', { n: a.attempts, m: a.max }) : '');
+  $('#swMove').setAttribute('aria-checked', !!st.move.on); $('#moveTxt').textContent = t(!st.move.on ? 'sw.off' : st.move.busy ? 'move.busy' : 'sw.on');
+  $('#swClick').setAttribute('aria-checked', !!st.autoClick); $('#clickTxt').textContent = t(!st.autoClick ? 'sw.off' : 'sw.on');
+  $('#swInv').setAttribute('aria-checked', !!st.invMgr); $('#invTxt').textContent = t(!st.invMgr ? 'sw.off' : st.inv.busy ? 'inv.busy' : 'sw.on');
+  $('#swSell').setAttribute('aria-checked', !!st.autoSell); $('#sellTxt').textContent = t(!st.autoSell ? 'sw.off' : st.sell.busy ? 'sell.busy' : 'sw.on');
+  $('#swEat').setAttribute('aria-checked', !!st.autoEat); $('#eatTxt').textContent = t(!st.autoEat ? 'sw.off' : st.eat.busy ? 'eat.busy' : st.eat.menu ? 'eat.menu' : 'sw.on');
   $('#sw').setAttribute('aria-checked', st.autoAfk); $('#swTxt').textContent = t(st.autoAfk ? 'sw.on' : 'sw.off');
   $('#bc').disabled = on || st.state === 'connecting';
   $('#bd').disabled = st.state === 'offline';
@@ -678,6 +1264,7 @@ function render() {
   $('#fPos').textContent = on && st.pos ? `${st.pos.x} ${st.pos.y} ${st.pos.z}` : '–';
   $('#fUp').textContent = on ? up(st.uptime) : '–';
   $('#fKick').textContent = st.lastKick || '–';
+  $('#fAuth').textContent = t('auth.' + (st.authEnc || 'none'));
   const hp = on ? st.health : null, fd = on ? st.food : null;
   $('#fHp').textContent = hp != null ? `${Math.round(hp * 10) / 10} / 20` : '–';
   $('#hpBar').style.width = hp != null ? Math.min(100, hp * 5) + '%' : '0';
@@ -736,10 +1323,45 @@ document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
 });
 
 const es = new EventSource('/events');
-es.addEventListener('init', e => { const d = JSON.parse(e.data); st = d.status; cfg = d.config; resetLog(d.logs); render(); fill(); if (cfg.lang !== lang) api('lang', { lang }).catch(() => {}); });
-es.addEventListener('log', e => addLog(JSON.parse(e.data)));
-es.addEventListener('status', e => { st = JSON.parse(e.data); render(); });
-es.addEventListener('config', e => { cfg = JSON.parse(e.data); welcomeVis(); fill(); });
+const accLabel = id => { const s = store[id]; return (s && (s.name || (s.cfg && s.cfg.account && s.cfg.account.username))) || t('acc.default'); };
+function fillAccSel() {
+  const sel = $('#accSel'); if (!sel || !cur) return;
+  sel.textContent = '';
+  order.forEach(id => sel.add(new Option(accLabel(id), id)));
+  sel.value = cur; $('#bAccDel').disabled = order.length < 2;
+}
+function selectAcc(id) {
+  cur = id; const s = store[id];
+  st = s.st; cfg = s.cfg; sh = s.sh;
+  fillAccSel(); resetLog(s.logs); render(); renderShards(); fill(); renderHint(); stPin = null; loadStats();
+}
+es.addEventListener('init', e => {
+  const d = JSON.parse(e.data), keep = wantSel || cur; wantSel = null;
+  dcv = d.discord; renderDiscord(); ov = d.ops; renderOps(); loadLogins();
+  order = d.order; store = {};
+  for (const id of order) { const a = d.accs[id]; store[id] = { name: a.name, st: a.status, cfg: a.config, sh: a.shards, logs: a.logs.slice(-300) }; }
+  selectAcc(store[keep] ? keep : order[0]);
+  if (cfg.lang !== lang) api('lang', { lang }).catch(() => {});
+});
+es.addEventListener('discord', e => { dcv = JSON.parse(e.data); renderDiscord(); });
+es.addEventListener('ops', e => { ov = JSON.parse(e.data); renderOps(); });
+const onAcc = (name, fn) => es.addEventListener(name, e => { const m = JSON.parse(e.data), s = store[m.acc]; if (s) fn(s, m.data, m.acc === cur); });
+onAcc('log', (s, d, isCur) => { s.logs.push(d); if (s.logs.length > 300) s.logs.shift(); if (isCur) addLog(d); });
+onAcc('status', (s, d, isCur) => { s.st = d; if (isCur) { st = d; render(); } });
+onAcc('shards', (s, d, isCur) => { s.sh = d; if (isCur) { sh = d; renderShards(); } });
+onAcc('config', (s, d, isCur) => { s.cfg = d; s.name = d.name; fillAccSel(); if (isCur) { const was = !!(cfg && cfg.stats && cfg.stats.enabled); cfg = d; welcomeVis(); fill(); renderHint(); if (was !== !!(d.stats && d.stats.enabled)) loadStats(); } });
+onAcc('clearlog', (s, d, isCur) => { s.logs = []; if (isCur) resetLog([]); });
+$('#bDcSave').onclick = async () => {
+  try { await api('discord', { enabled: $('#dcOn').checked, token: $('#dcToken').value, userId: $('#dcUser').value.trim(), live: $('#dcLive').checked }); $('#dcToken').value = ''; toast(t('js.saved')); }
+  catch (x) { toast(x.message); }
+};
+$('#bDcClear').onclick = () => { if (confirm(t('dc.clearq'))) act('discord', { clearToken: true }); };
+$('#accSel').onchange = e => selectAcc(e.target.value);
+$('#bAccAdd').onclick = async () => {
+  const n = prompt(t('acc.addq'), ''); if (n === null) return;
+  try { const j = await api('account/add', { name: n }); if (store[j.acc]) selectAcc(j.acc); else wantSel = j.acc; } catch (x) { toast(x.message); }
+};
+$('#bAccDel').onclick = () => { if (confirm(t('acc.delq', { n: accLabel(cur) }))) act('account/remove', { acc: cur }); };
 es.onerror = () => {
   $('#chip').className = 'chip bad'; $('#chipTxt').textContent = t('js.panelDown');
   fetch('/session').then(r => { if (r.status === 401) location.reload(); }).catch(() => {});
@@ -747,6 +1369,35 @@ es.onerror = () => {
 
 /* ---------- Aktionen ---------- */
 $('#sw').onclick = () => act('afk', { enabled: !(st && st.autoAfk) });
+$('#swSh').onclick = () => act('shards', { enabled: !(sh && sh.on) });
+$('#bShNow').onclick = () => act('shards/now');
+let sh = null;
+function renderShards() {
+  if (!sh) return;
+  $('#swSh').setAttribute('aria-checked', !!sh.on); $('#shTxt').textContent = t(sh.on ? 'sw.on' : 'sw.off');
+  $('#shVal').textContent = sh.value == null ? '–' : sh.value.toLocaleString(lang);
+  const f = n => (n > 0 ? '+' : '') + n.toLocaleString(lang);
+  $('#shRate').textContent = sh.value == null ? t('sh.none') : [sh.perHour != null ? f(sh.perHour) + t('sh.h') : '', sh.perDay != null ? f(sh.perDay) + t('sh.d') : '', new Date(sh.at).toLocaleTimeString(lang)].filter(Boolean).join(' · ');
+  const svg = $('#shChart'); svg.textContent = '';
+  const p = sh.points || [];
+  if (p.length > 1) {
+    const x0 = p[0][0], x1 = p[p.length - 1][0], ys = p.map(q => q[1]), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    line.setAttribute('points', p.map(q => ((q[0] - x0) / (x1 - x0 || 1) * 300).toFixed(1) + ',' + (82 - (q[1] - lo) / sp * 74).toFixed(1)).join(' '));
+    svg.append(line);
+  }
+}
+$('#swMove').onclick = () => act('move', { enabled: !(st && st.move && st.move.on) });
+$('#swClick').onclick = () => act('autoclick', { enabled: !(st && st.autoClick) });
+$('#swInv').onclick = () => act('invmgr', { enabled: !(st && st.invMgr) });
+$('#swSell').onclick = () => act('autosell', { enabled: !(st && st.autoSell) });
+$('#swEat').onclick = () => act('autoeat', { enabled: !(st && st.autoEat) });
+document.addEventListener('keydown', e => {   // hotkey (settings): toggles Auto-Eat while no input field is focused
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !cfg || !cfg.autoEat) return;
+  const el = e.target;
+  if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+  if (String(e.key).toLowerCase() === cfg.autoEat.hotkey) { e.preventDefault(); $('#swEat').click(); }
+});
 $('#bc').onclick = () => act('connect');
 $('#bd').onclick = () => act('disconnect');
 $('#br').onclick = () => act('afk/run');
@@ -812,6 +1463,116 @@ $('#msg').onkeydown = e => {
   if (e.key === 'ArrowDown' && hi < hist.length) { e.target.value = hist[++hi] || ''; e.preventDefault(); }
 };
 
+/* ---------- Verlauf-Diagramme (Hover, Klick = Punkt festhalten) ---------- */
+let stData = null, stSer = 'money', stHours = 24, stPin = null, ov = null, hlT = null;
+const SVGNS = 'http://www.w3.org/2000/svg';
+const svgEl = (n, a, txt) => { const e = document.createElementNS(SVGNS, n); for (const k in (a || {})) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+const fmtN = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e4 ? (v / 1e3).toFixed(1) + 'k' : (Math.round(v * 100) / 100).toLocaleString(lang));
+const fmtT = ts => new Date(ts).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+async function loadStats() {
+  if (!cfg || !cfg.stats || !cfg.stats.enabled) { stData = null; return drawStats(); }
+  try { stData = (await api('stats', { hours: stHours })).stats; } catch { stData = null; }
+  drawStats();
+}
+function drawStats() {
+  const on = !!(cfg && cfg.stats && cfg.stats.enabled);
+  $('#swSt').setAttribute('aria-checked', on); $('#stBody').hidden = !on;
+  if (!on) return;
+  const svg = $('#stChart'), tipEl = $('#stTip'); svg.textContent = ''; tipEl.hidden = true;
+  const W = Math.max(280, svg.clientWidth || 600), H = 230, m = { l: 48, r: 12, t: 12, b: 26 };
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const pts = (stData && stData[stSer]) || [], label = t('stc.s.' + stSer);
+  if (pts.length < 2) { svg.append(svgEl('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', class: 'ax' }, t(stSer === 'money' && !(cfg.stats.money && cfg.stats.money.enabled) ? 'stc.nomoney' : 'stc.none'))); $('#stInfo').textContent = '\u00a0'; return; }
+  const x0 = pts[0][0], x1 = pts[pts.length - 1][0], ys = pts.map(q => q[1]);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (stSer === 'hp' || stSer === 'food') { lo = 0; hi = 20; } else { if (lo === hi) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
+  const X = x => m.l + (x - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = y => m.t + (1 - (y - lo) / (hi - lo)) * (H - m.t - m.b);
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, class: 'gr' }), svgEl('text', { x: m.l - 6, y: y + 4, 'text-anchor': 'end', class: 'ax' }, fmtN(v))); }
+  for (let i = 0; i < 4; i++) { const ts = x0 + (x1 - x0) * i / 3; svg.append(svgEl('text', { x: X(ts), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === 3 ? 'end' : 'middle', class: 'ax' }, stHours <= 24 ? new Date(ts).toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : new Date(ts).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: '2-digit', month: '2-digit' }))); }
+  const d = pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('');
+  svg.append(svgEl('path', { d: d + `L${X(x1).toFixed(1)} ${H - m.b}L${X(x0).toFixed(1)} ${H - m.b}Z`, class: 'ar' }), svgEl('path', { d, class: 'ln' }));
+  const cross = svgEl('line', { class: 'xh', y1: m.t, y2: H - m.b, visibility: 'hidden' }), dot = svgEl('circle', { r: 4.5, class: 'dt', visibility: 'hidden' });
+  svg.append(cross, dot);
+  const last = pts[pts.length - 1], min = Math.min(...ys), max = Math.max(...ys);
+  const base = `${label}: ${fmtN(last[1])} · ${t('stc.min')} ${fmtN(min)} · ${t('stc.max')} ${fmtN(max)}`;
+  const delta = q => { const dv = last[1] - q[1]; return (dv > 0 ? '+' : '') + fmtN(dv); };
+  const pinQ = stPin && pts.find(q => q[0] === stPin);
+  if (pinQ) { svg.append(svgEl('circle', { cx: X(pinQ[0]), cy: Y(pinQ[1]), r: 5.5, class: 'pn' })); $('#stInfo').textContent = `${t('stc.pin')}: ${fmtT(pinQ[0])} – ${fmtN(pinQ[1])} · ${t('stc.delta')} ${delta(pinQ)}`; } else $('#stInfo').textContent = base + ' · ' + t('stc.hint');
+  const near = ev => { const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W; let b = pts[0], bd = 1e18; for (const q of pts) { const dd = Math.abs(X(q[0]) - px); if (dd < bd) { bd = dd; b = q; } } return b; };
+  svg.onpointermove = ev => {
+    const q = near(ev), cx = X(q[0]), cy = Y(q[1]);
+    cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('visibility', 'visible');
+    tipEl.textContent = `${fmtT(q[0])}\n${label}: ${fmtN(q[1])}\n${t('stc.delta')} ${delta(q)}`; tipEl.hidden = false;
+    const sc = svg.clientWidth / W, tw = tipEl.offsetWidth;
+    tipEl.style.left = Math.max(0, Math.min(svg.clientWidth - tw, cx * sc + 12)) + 'px'; tipEl.style.top = Math.max(0, cy - 50) + 'px';
+  };
+  svg.onpointerleave = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tipEl.hidden = true; };
+  svg.onclick = ev => { const q = near(ev); stPin = stPin === q[0] ? null : q[0]; drawStats(); };
+}
+$('#stSer').querySelectorAll('button').forEach(b => b.onclick = () => { stSer = b.dataset.s; stPin = null; $('#stSer').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStats(); });
+$('#stRng').querySelectorAll('button').forEach(b => b.onclick = () => { stHours = Number(b.dataset.h); stPin = null; $('#stRng').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); loadStats(); });
+$('#swSt').onclick = () => act('statson', { enabled: !(cfg && cfg.stats && cfg.stats.enabled) });
+$('#bStClear').onclick = async () => { if (confirm(t('stc.clearq'))) { await act('statsclear'); loadStats(); } };
+setInterval(() => { if (!document.hidden) loadStats(); }, 60000);
+addEventListener('resize', () => { clearTimeout(drawStats.t); drawStats.t = setTimeout(drawStats, 150); });
+
+/* ---------- Sicherheit & System ---------- */
+let tfMode = '';
+function renderOps() {
+  if (!ov) return;
+  const sw = (id, v) => $(id).setAttribute('aria-checked', !!v), tx = v => t(v ? 'sw.on' : 'sw.off');
+  sw('#swLg', ov.loginLog); $('#lgTxt').textContent = tx(ov.loginLog); $('#lgBox').hidden = !ov.loginLog;
+  sw('#swHl', ov.health); $('#hlTxt').textContent = tx(ov.health); $('#hlBox').hidden = !ov.health;
+  sw('#swTs', ov.selfTest); $('#stTxt').textContent = tx(ov.selfTest);
+  sw('#swRam', ov.ramLimit.enabled); $('#ramTxt').textContent = tx(ov.ramLimit.enabled);
+  if (document.activeElement !== $('#ramMb')) $('#ramMb').value = ov.ramLimit.mb;
+  if (document.activeElement !== $('#ramRs')) $('#ramRs').checked = !!ov.ramLimit.restart;
+  $('#tfState').textContent = t(ov.totp ? 'ops.tf.on' : 'ops.tf.off');
+  $('#bTf').firstElementChild.textContent = t(ov.totp ? 'ops.tf.disable' : 'ops.tf.setup');
+  clearInterval(hlT); if (ov.health) { pollHealth(); hlT = setInterval(() => { if (!document.hidden) pollHealth(); }, 5000); }
+}
+async function pollHealth() {
+  try {
+    const h = (await api('health')).health, pct = h.limit ? Math.min(100, h.rss / h.limit * 100) : Math.min(100, h.rss / 512 * 100);
+    $('#hRam').textContent = h.limit ? `${h.rss} / ${h.limit} MB` : `${h.rss} MB (heap ${h.heap})`;
+    $('#hBar').style.width = pct + '%';
+    $('#hUp').textContent = up(h.uptime); $('#hLag').textContent = h.lag + ' ms';
+    $('#hAcc').textContent = h.accounts.map(a => `${a.name}: ${t('st.' + a.state.replace('online', 'online'))}`).join(' · ');
+    $('#hTest').textContent = !h.test ? t('ops.hl.pending') : h.test.ok ? t('ops.hl.ok') : t('ops.hl.fail') + ' ' + h.test.problems.join(', ');
+  } catch { /* Seite aus oder Verbindung weg */ }
+}
+async function loadLogins() {
+  try {
+    const j = await api('logins'), ul = $('#lgList'); ul.textContent = '';
+    if (!j.list.length) { const li = document.createElement('li'); li.textContent = t('ops.lg.none'); ul.append(li); }
+    for (const e of j.list.slice(0, 20)) { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = fmtT(e.t) + ' · ' + e.ip; b.textContent = e.ok ? t('ops.lg.ok') : t('ops.lg.bad') + (e.why ? ' (' + e.why + ')' : ''); b.className = e.ok ? 'ok' : 'bad'; li.append(a, b); ul.append(li); }
+  } catch { /* ignorieren */ }
+}
+const setOps = async b => { try { await api('ops', b); loadLogins(); } catch (x) { toast(x.message); } };
+$('#swLg').onclick = () => setOps({ loginLog: !ov.loginLog });
+$('#swHl').onclick = () => setOps({ health: !ov.health });
+$('#swTs').onclick = () => setOps({ selfTest: !ov.selfTest });
+$('#swRam').onclick = () => setOps({ ramLimit: { enabled: !ov.ramLimit.enabled } });
+$('#bRamSave').onclick = async () => { await setOps({ ramLimit: { mb: Number($('#ramMb').value), restart: $('#ramRs').checked } }); toast(t('js.saved')); };
+$('#bLgClear').onclick = async () => { await act('logins/clear'); loadLogins(); };
+$('#bTf').onclick = async () => {
+  $('#tfCode').value = ''; $('#tfPw').value = '';
+  if (ov && ov.totp) { tfMode = 'off'; $('#tfHow').textContent = t('ops.tf.offhow'); $('#tfSecWrap').hidden = true; $('#tfPwWrap').hidden = false; $('#tfBox').hidden = false; return; }
+  try {
+    const j = await api('totp/setup'); tfMode = 'on';
+    $('#tfHow').textContent = t('ops.tf.how'); $('#tfSec').textContent = j.secret.replace(/(.{4})/g, '$1 ').trim(); $('#tfUri').textContent = j.uri;
+    $('#tfSecWrap').hidden = false; $('#tfPwWrap').hidden = true; $('#tfBox').hidden = false;
+  } catch (x) { toast(x.message); }
+};
+$('#bTfNo').onclick = () => { $('#tfBox').hidden = true; $('#tfSec').textContent = ''; $('#tfUri').textContent = ''; tfMode = ''; };
+$('#bTfGo').onclick = async () => {
+  try {
+    if (tfMode === 'on') await api('totp/enable', { code: $('#tfCode').value }); else if (tfMode === 'off') await api('totp/disable', { code: $('#tfCode').value, password: $('#tfPw').value }); else return;
+    $('#bTfNo').click(); toast(t('js.saved'));
+  } catch (x) { toast(x.message); }
+};
+
 /* ---------- Einstellungen ---------- */
 // [path, type, quick?, has placeholder?] – labels/tips/placeholders come from the dictionary (keys f.<path>, f.<path>.tip, f.<path>.ph)
 const F = [
@@ -822,6 +1583,12 @@ const F = [
   ["server.port", "number", 0, 0],
   ["server.version", "text", 0, 1],
   ["account.auth", "select:microsoft,offline", 0, 0],
+  ["name", "text", 0, 0],
+  ["proxy.type", "select:none,socks5,http", 0, 0],
+  ["proxy.host", "text", 0, 1],
+  ["proxy.port", "number", 0, 0],
+  ["proxy.username", "text", 0, 0],
+  ["proxy.password", "password", 0, 1],
   ["account.username", "text", 0, 1],
   ["afk.command", "text", 0, 0],
   ["afk.lobbyWaitSec", "number", 0, 0],
@@ -832,6 +1599,45 @@ const F = [
   ["afk.maxAttempts", "number", 0, 0],
   ["afk.confirmText", "text", 0, 1],
   ["afk.lostText", "text", 0, 1],
+  ["autoEat.hunger", "number", 1, 0],
+  ["autoEat.minHealth", "number", 1, 0],
+  ["autoEat.items", "text", 0, 1],
+  ["autoEat.hotkey", "text", 0, 0],
+  ["autoClick.mode", "select:left,right,use", 1, 0],
+  ["autoClick.holdMs", "number", 1, 0],
+  ["autoClick.intervalMs", "number", 0, 0],
+  ["autoClick.offsetY", "number", 0, 0],
+  ["viewDistance", "number", 1, 0],
+  ["invMgr.items", "text", 1, 1],
+  ["autoSell.items", "text", 1, 1],
+  ["autoSell.command", "text", 0, 0],
+  ["autoSell.confirmItems", "text", 0, 1],
+  ["autoSell.minStacks", "number", 0, 0],
+  ["autoSell.intervalSec", "number", 0, 0],
+  ["move.intervalSec", "number", 1, 0],
+  ["move.jump", "checkbox", 0, 0],
+  ["move.wiggle", "select:look,step,off", 0, 0],
+  ["move.duringAfk", "checkbox", 0, 0],
+  ["shards.source", "select:chat,scoreboard", 0, 0],
+  ["shards.command", "text", 0, 1],
+  ["shards.pattern", "text", 0, 1],
+  ["shards.intervalMin", "number", 0, 0],
+  ["stats.enabled", "checkbox", 0, 0],
+  ["stats.intervalMin", "number", 0, 0],
+  ["stats.keepDays", "number", 0, 0],
+  ["stats.money.enabled", "checkbox", 0, 0],
+  ["stats.money.command", "text", 0, 1],
+  ["stats.money.pattern", "text", 0, 1],
+  ["alerts.enabled", "checkbox", 0, 0],
+  ["alerts.kick", "checkbox", 0, 0],
+  ["alerts.death", "checkbox", 0, 0],
+  ["alerts.lowHp", "checkbox", 0, 0],
+  ["alerts.hp", "number", 0, 0],
+  ["alerts.failAfter", "number", 0, 0],
+  ["emergency.enabled", "checkbox", 0, 0],
+  ["emergency.action", "select:disconnect,command", 0, 0],
+  ["emergency.hp", "number", 0, 0],
+  ["emergency.command", "text", 0, 1],
   ["autoConnect", "checkbox", 0, 0],
   ["web.lanOnly", "checkbox", 0, 0]
 ];

@@ -42,6 +42,7 @@ button:disabled{opacity:.5;cursor:default}
   <form class="card" id="login" hidden>
     <h1><span data-i18n="login.h1">Sign in</span></h1><p><span data-i18n="login.sub">Please enter your password.</span></p>
     <label><span data-i18n="pw">Password</span><input type="password" id="lpw" autocomplete="current-password" required autofocus></label>
+    <label id="lcw" hidden><span data-i18n="tf.code">Authenticator code</span><input id="lcode" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
     <button><span data-i18n="login.h1">Sign in</span></button><div class="err" id="lerr" role="alert"></div>
   </form>
 
@@ -74,6 +75,7 @@ const I18N = {
   "pw.repeat": "Repeat password",
   "setup.go": "Set password",
   "login.btn": "Sign in",
+  "tf.code": "Authenticator code (6 digits)",
   "login.title": "stasiscore-afk – Sign in",
   "pwMismatch": "The two passwords do not match.",
   "errPrefix": "Error",
@@ -95,6 +97,7 @@ const I18N = {
   "pw.repeat": "Passwort wiederholen",
   "setup.go": "Passwort festlegen",
   "login.btn": "Anmelden",
+  "tf.code": "Authenticator-Code (6 Stellen)",
   "login.title": "stasiscore-afk – Anmeldung",
   "pwMismatch": "Die beiden Passwörter sind nicht gleich.",
   "errPrefix": "Fehler",
@@ -122,11 +125,11 @@ async function post(path, body, errEl, btn) {
   try {
     const r = await fetch('/api/' + path, { method: 'POST', headers: { 'X-Requested-With': 'afk-panel', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || t('errPrefix') + ' ' + r.status);
+    if (!r.ok) { if (j.need2fa) { $('#lcw').hidden = false; $('#lcode').focus(); } throw new Error(j.error || t('errPrefix') + ' ' + r.status); }
     location.replace('/');
   } catch (e) { errEl.textContent = e.message; btn.disabled = false; }
 }
-$('#login').onsubmit = e => { e.preventDefault(); post('login', { password: $('#lpw').value }, $('#lerr'), e.submitter || $('#login button')); };
+$('#login').onsubmit = e => { e.preventDefault(); post('login', { password: $('#lpw').value, code: $('#lcode').value }, $('#lerr'), e.submitter || $('#login button')); };
 $('#setup').onsubmit = e => {
   e.preventDefault();
   if ($('#spw').value !== $('#spw2').value) { $('#serr').textContent = t('pwMismatch'); return; }

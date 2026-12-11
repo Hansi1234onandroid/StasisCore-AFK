@@ -12,11 +12,101 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const net = require('net');
+const dns = require('dns');
 const zlib = require('zlib');
 const vm = require('vm');
+/* ====================== Token-Schutz (at rest) ======================
+ * Alle Dateien unter data/auth (Microsoft-/Xbox-/Minecraft-Tokens) werden transparent mit AES-256-GCM verschlüsselt:
+ * Dateien werden beim Schreiben verschlüsselt und beim Lesen entschlüsselt, auch wenn die Bibliothek (minecraft-protocol /
+ * prismarine-auth) selbst über fs liest und schreibt. Der Schlüssel liegt getrennt in data/auth.key (0600), der Dateiname ist
+ * als AAD gebunden (Dateien lassen sich nicht vertauschen). Alte Klartext-Dateien bleiben lesbar und werden verschlüsselt,
+ * sobald die Bibliothek nachweislich über diese Schicht liest/schreibt. MUSS vor require('minecraft-protocol') stehen. */
+const AUTH_ROOT = path.join(process.env.HUGO_ROOT || path.join(__dirname, '..'), 'data', 'auth');
+const AUTH_KEY_FILE = path.join(path.dirname(AUTH_ROOT), 'auth.key');
+const AUTH_MAGIC = Buffer.from('SCENC1');
+const authStat = { reads: 0, writes: 0 };
+const rawFs = { rfs: fs.readFileSync, wfs: fs.writeFileSync };
+let authKeyBuf = null;
+function authKey() {
+  if (authKeyBuf) return authKeyBuf;
+  let k = null;
+  try { k = rawFs.rfs(AUTH_KEY_FILE); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (k && k.length !== 32) throw new Error('auth.key has the wrong size');
+  if (!k) {
+    k = crypto.randomBytes(32);
+    fs.mkdirSync(path.dirname(AUTH_KEY_FILE), { recursive: true, mode: 0o700 });
+    try { rawFs.wfs(AUTH_KEY_FILE, k, { mode: 0o600, flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; k = rawFs.rfs(AUTH_KEY_FILE); }
+  }
+  return (authKeyBuf = k);
+}
+const aadOf = f => Buffer.from(path.basename(String(f)));
+function sealBuf(buf, f) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', authKey(), iv);
+  c.setAAD(aadOf(f));
+  const ct = Buffer.concat([c.update(buf), c.final()]);
+  return Buffer.concat([AUTH_MAGIC, iv, c.getAuthTag(), ct]);
+}
+function openBuf(buf, f) {
+  if (buf.length < 34 || !buf.subarray(0, 6).equals(AUTH_MAGIC)) return buf;          // alte Klartext-Datei
+  const d = crypto.createDecipheriv('aes-256-gcm', authKey(), buf.subarray(6, 18));
+  d.setAAD(aadOf(f)); d.setAuthTag(buf.subarray(18, 34));
+  return Buffer.concat([d.update(buf.subarray(34)), d.final()]);
+}
+const inAuth = p => typeof p === 'string' && path.resolve(p).startsWith(AUTH_ROOT + path.sep);
+const encOf = o => (typeof o === 'string' ? o : o && typeof o === 'object' ? o.encoding : null) || null;
+const rawOpts = o => (o && typeof o === 'object' ? { ...o, encoding: null } : undefined);
+const wrOpts = o => ({ mode: 0o600, ...(o && typeof o === 'object' ? (({ encoding, ...r }) => r)(o) : {}) });
+const asBuf = (d, o) => (Buffer.isBuffer(d) ? d : typeof d === 'string' ? Buffer.from(d, encOf(o) || 'utf8') : Buffer.from(d.buffer, d.byteOffset, d.byteLength));
+const outAs = (b, o) => { const e = encOf(o); return e && e !== 'buffer' ? b.toString(e) : b; };
+{
+  const rfs = fs.readFileSync, wfs = fs.writeFileSync, rp = fs.promises.readFile, wp = fs.promises.writeFile, rcb = fs.readFile, wcb = fs.writeFile;
+  fs.readFileSync = function (p, o) { if (!inAuth(p)) return rfs.apply(this, arguments); authStat.reads++; return outAs(openBuf(rfs.call(this, p, rawOpts(o)), p), o); };
+  fs.writeFileSync = function (p, d, o) { if (!inAuth(p)) return wfs.apply(this, arguments); authStat.writes++; return wfs.call(this, p, sealBuf(asBuf(d, o), p), wrOpts(o)); };
+  fs.promises.readFile = async function (p, o) { if (!inAuth(p)) return rp.apply(this, arguments); authStat.reads++; return outAs(openBuf(await rp.call(this, p, rawOpts(o)), p), o); };
+  fs.promises.writeFile = async function (p, d, o) { if (!inAuth(p)) return wp.apply(this, arguments); authStat.writes++; return wp.call(this, p, sealBuf(asBuf(d, o), p), wrOpts(o)); };
+  fs.readFile = function (p, o, cb) {
+    if (typeof o === 'function') { cb = o; o = undefined; }
+    if (!inAuth(p)) return rcb.apply(this, arguments);
+    authStat.reads++;
+    rcb.call(this, p, rawOpts(o), (e, d) => { if (e) return cb(e); let r; try { r = outAs(openBuf(d, p), o); } catch (x) { return cb(x); } cb(null, r); });
+  };
+  fs.writeFile = function (p, d, o, cb) {
+    if (typeof o === 'function') { cb = o; o = undefined; }
+    if (!inAuth(p)) return wcb.apply(this, arguments);
+    authStat.writes++;
+    let b; try { b = sealBuf(asBuf(d, o), p); } catch (x) { return cb(x); }
+    wcb.call(this, p, b, wrOpts(o), cb);
+  };
+}
+function walkFiles(dir, fn, shallow) {
+  let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of ents) { const f = path.join(dir, e.name); if (e.isDirectory()) { if (!shallow) walkFiles(f, fn); } else if (e.isFile()) fn(f); }
+}
+function sealAuthAll() {                          // übrige Klartext-Dateien verschlüsseln (atomar)
+  walkFiles(AUTH_ROOT, f => {
+    const b = rawFs.rfs(f);
+    if (b.length >= 6 && b.subarray(0, 6).equals(AUTH_MAGIC)) return;
+    rawFs.wfs(f + '.tmp', sealBuf(b, f), { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
+  });
+}
+function authState(dir, shallow) {                // 'none' | 'enc' | 'plain'
+  let n = 0, plain = 0;
+  walkFiles(dir, f => { n++; try { if (!rawFs.rfs(f).subarray(0, 6).equals(AUTH_MAGIC)) plain++; } catch { plain++; } }, shallow);
+  return !n ? 'none' : plain ? 'plain' : 'enc';
+}
+function hardenAuth(dir) {                        // Rechte prüfen/reparieren (Linux/Mac; unter Windows wirkungslos)
+  try { fs.chmodSync(dir, 0o700); } catch { /* ignorieren */ }
+  try { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) hardenAuth(f); else fs.chmodSync(f, 0o600); } } catch { /* ignorieren */ }
+}
+function wipeAuth(dir, shallow) {                 // Dateien überschreiben, dann löschen (auf SD/SSD ohne Gewähr)
+  walkFiles(dir, f => {
+    try { const fd = fs.openSync(f, 'r+'); fs.writeSync(fd, Buffer.alloc(fs.fstatSync(fd).size)); fs.fsyncSync(fd); fs.closeSync(fd); } catch { /* ignorieren */ }
+    try { fs.rmSync(f, { force: true }); } catch { /* ignorieren */ }
+  }, shallow);
+}
 const mc = require('minecraft-protocol');
 
-const VERSION = '3.4.0';
+const VERSION = '3.7.0';
 const ROOT = process.env.HUGO_ROOT || path.join(__dirname, '..');            // vom Starter (launcher.js) gesetzt
 const PUBLIC_DIR = process.env.HUGO_PUBLIC || path.join(ROOT, 'public');
 
@@ -137,7 +227,44 @@ const I18N = {
   "encOn": "HTTPS, encrypted",
   "encOff": "HTTP, UNENCRYPTED",
   "unexpected": "Unexpected error: {e}",
-  "unhandled": "Unhandled error: {e}"
+  "unhandled": "Unhandled error: {e}",
+  "eatStart": "Auto-Eat: eating {n} (hunger {f}/20, health {h}).",
+  "eatDone": "Auto-Eat: done (hunger {f}/20).",
+  "eatTimeout": "Auto-Eat: no effect – switched back to the previous item.",
+  "eatNoFood": "Auto-Eat: no allowed food in the hotbar.",
+  "eatFail": "Auto-Eat failed: {e}",
+  "invToggle": "Inventory manager {s}.",
+  "invDrop": "Inventory manager: dropped {n} stack(s).",
+  "invFail": "Inventory manager: {e}",
+  "invStuck": "items were not dropped, retrying in 30 s",
+  "viewSet": "View distance set to {n} chunks.",
+  "viewFail": "View distance could not be sent for this version.",
+  "clickToggle": "Auto-Clicker {s}.",
+  "clickFail": "Auto-Clicker: {e}",
+  "sellToggle": "Auto-Sell {s}.",
+  "sellDone": "Auto-Sell: {n} stack(s) sent, sale confirmed.",
+  "sellFail": "Auto-Sell: {e}",
+  "sellNoWin": "no sell window opened",
+  "sellNothing": "no allowed items found in the window",
+  "sellNoBtn": "no green confirm item found in the window",
+  "sellAbort": "aborted",
+  "eatToggle": "Auto-Eat {s}.",
+  "on": "enabled",
+  "off": "disabled",
+  "shardGot": "Shard tracker: {v} shards.",
+  "shardNone": "Shard tracker: no value found – check command and pattern.",
+  "shardBad": "Invalid shard pattern (needs a valid regular expression, max. 120 characters).",
+  "shardToggle": "Shard tracker {s}.",
+  "accMax": "Maximum of {n} accounts reached.",
+  "accLast": "The last account cannot be removed.",
+  "accAdded": "Account added.",
+  "proxyBad": "Invalid proxy settings (type none/socks5/http, host with letters/digits/dot/dash, port 1–65535).",
+  "proxyFail": "Proxy connection failed: {e}",
+  "proxyVer": "Proxy active but no Minecraft version set – set the version in the settings so no version check bypasses the proxy.",
+  "msaBadUrl": "Microsoft sign-in link ignored (not a Microsoft address) – using the official link.",
+  "msaStop": "Microsoft sign-in not completed – automatic reconnecting stopped. Tap Connect to get a new code.",
+  "moveToggle": "Jump/wiggle {s}.",
+  "moveFail": "Jump/wiggle failed: {e}"
  },
  "de": {
   "badHost": "Ungültige Server-Adresse (nur Buchstaben, Zahlen, Punkt, Bindestrich).",
@@ -253,7 +380,44 @@ const I18N = {
   "encOn": "HTTPS, verschlüsselt",
   "encOff": "HTTP, UNVERSCHLÜSSELT",
   "unexpected": "Unerwarteter Fehler: {e}",
-  "unhandled": "Unbehandelter Fehler: {e}"
+  "unhandled": "Unbehandelter Fehler: {e}",
+  "eatStart": "Auto-Eat: esse {n} (Hunger {f}/20, Leben {h}).",
+  "eatDone": "Auto-Eat: fertig (Hunger {f}/20).",
+  "eatTimeout": "Auto-Eat: ohne Wirkung – zurück auf das vorherige Item gewechselt.",
+  "eatNoFood": "Auto-Eat: kein erlaubtes Essen in der Hotbar.",
+  "eatFail": "Auto-Eat fehlgeschlagen: {e}",
+  "invToggle": "Inventar-Manager {s}.",
+  "invDrop": "Inventar-Manager: {n} Stack(s) weggeworfen.",
+  "invFail": "Inventar-Manager: {e}",
+  "invStuck": "Items wurden nicht weggeworfen, neuer Versuch in 30 s",
+  "viewSet": "Sichtweite auf {n} Chunks gestellt.",
+  "viewFail": "Sichtweite konnte für diese Version nicht gesendet werden.",
+  "clickToggle": "Auto-Clicker {s}.",
+  "clickFail": "Auto-Clicker: {e}",
+  "sellToggle": "Auto-Sell {s}.",
+  "sellDone": "Auto-Sell: {n} Stack(s) abgegeben, Verkauf bestätigt.",
+  "sellFail": "Auto-Sell: {e}",
+  "sellNoWin": "kein Verkaufsfenster geöffnet",
+  "sellNothing": "keine erlaubten Items im Fenster gefunden",
+  "sellNoBtn": "kein grünes Bestätigungs-Item im Fenster gefunden",
+  "sellAbort": "abgebrochen",
+  "eatToggle": "Auto-Eat {s}.",
+  "on": "eingeschaltet",
+  "off": "ausgeschaltet",
+  "shardGot": "Shard-Tracker: {v} Shards.",
+  "shardNone": "Shard-Tracker: kein Wert gefunden – Befehl und Muster prüfen.",
+  "shardBad": "Ungültiges Shard-Muster (gültiger regulärer Ausdruck, max. 120 Zeichen).",
+  "shardToggle": "Shard-Tracker {s}.",
+  "accMax": "Maximal {n} Accounts erreicht.",
+  "accLast": "Der letzte Account kann nicht entfernt werden.",
+  "accAdded": "Account hinzugefügt.",
+  "proxyBad": "Ungültige Proxy-Einstellungen (Typ none/socks5/http, Host mit Buchstaben/Ziffern/Punkt/Bindestrich, Port 1–65535).",
+  "proxyFail": "Proxy-Verbindung fehlgeschlagen: {e}",
+  "proxyVer": "Proxy aktiv, aber keine Minecraft-Version gesetzt – bitte die Version in den Einstellungen eintragen, damit keine Versionsabfrage am Proxy vorbeiläuft.",
+  "msaBadUrl": "Microsoft-Anmeldelink ignoriert (keine Microsoft-Adresse) – der offizielle Link wird verwendet.",
+  "msaStop": "Microsoft-Anmeldung nicht abgeschlossen – automatisches Neuverbinden gestoppt. Auf Verbinden tippen für einen neuen Code.",
+  "moveToggle": "Springen/Wackeln {s}.",
+  "moveFail": "Springen/Wackeln fehlgeschlagen: {e}"
  }
 };
 let LANGV = 'en';
@@ -271,13 +435,27 @@ fs.mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 });
 try { fs.chmodSync(DATA, 0o700); fs.chmodSync(AUTH_DIR, 0o700); } catch { /* ignorieren */ }
 
 /* ====================== Konfiguration ====================== */
-const DEFAULTS = {
-  web: { host: '0.0.0.0', port: 8080, lanOnly: true, allowInsecureHttp: false, passHash: '' },
+const FOOD_DEFAULT = 'cooked_beef, cooked_porkchop, cooked_mutton, cooked_chicken, cooked_salmon, cooked_cod, baked_potato, bread, golden_carrot, carrot, apple, melon_slice, sweet_berries, pumpkin_pie, cookie, mushroom_stew, beetroot_soup, rabbit_stew, dried_kelp';
+const MAX_ACCOUNTS = 5;
+const ACC_DEFAULTS = {
+  id: 'main',
+  name: '',
+  proxy: { type: 'none', host: '', port: 1080, username: '', password: '' },   // type: none | socks5 | http
   server: { host: '', port: 25565, version: '' },
   account: { auth: 'microsoft', username: '' },
   autoAfk: false,
   autoConnect: true,
-  lang: 'en',                           // UI/log language: en | de
+
+  autoEat: { enabled: false, hunger: 6, minHealth: 8, items: FOOD_DEFAULT, hotkey: 'e' },   // hunger = drumsticks (eat at <=), minHealth = health points (0 = off)
+  stats: { enabled: false, intervalMin: 5, keepDays: 7, money: { enabled: false, command: '/bal', pattern: '\\$\\s?([\\d.,]+\\s?[kmbKMB]?)' } },   // history charts (+ optional money via chat reply)
+  shards: { enabled: false, source: 'chat', command: '/shards', pattern: '[Ss]hards?\\D{0,3}([\\d.,]+\\s?[kmbKMB]?)|([\\d.,]+\\s?[kmbKMB]?)\\s?[Ss]hards?', intervalMin: 5 },
+  autoClick: { enabled: false, mode: 'left', holdMs: 700, intervalMs: 100, offsetY: 0 },   // mode: left (mine) | right (use on block) | use (use item)
+  viewDistance: 10,                     // chunks around you the server sends (2-32); the server's own view distance is the upper limit
+  autoSell: { enabled: false, command: '/sell', items: '', confirmItems: 'lime_stained_glass_pane, green_stained_glass_pane, lime_wool, lime_concrete, emerald_block', minStacks: 1, intervalSec: 15 },   // items = names to sell; confirmItems = green accept button
+  alerts: { enabled: false, kick: true, death: true, lowHp: true, hp: 6, failAfter: 3 },   // Discord alerts (needs the Discord bot); hp = health points
+  emergency: { enabled: false, hp: 4, action: 'disconnect', command: '' },   // health <= hp: disconnect (no auto-reconnect) or send a command
+  invMgr: { enabled: false, items: '' },   // items = names that are dropped automatically (not touched: Auto-Sell items, Auto-Eat food)
+  move: { enabled: false, intervalSec: 60, jump: true, wiggle: 'look', duringAfk: false },   // anti-AFK-kick: jump and/or wiggle every intervalSec
   reconnect: { delaySec: 30 },          // feste Wartezeit zwischen Verbindungsversuchen
   afk: {
     joinDelaySec: 4,                    // Wartezeit nach Join, bevor irgendein Befehl gesendet wird
@@ -292,6 +470,13 @@ const DEFAULTS = {
     enterTimeoutSec: 45,                // so lange auf stabile Position/Bestätigung warten
     maxAttempts: 5                      // danach 5 Min. Pause
   }
+};
+const DEFAULTS = {
+  web: { host: '0.0.0.0', port: 8080, lanOnly: true, allowInsecureHttp: false, passHash: '' },
+  lang: 'en',                           // UI/log language: en | de
+  discord: { enabled: false, token: '', userId: '', live: false },   // private-message bot (token never leaves the server)
+  security: { loginLog: true, totp: { enabled: false, secret: '' } },   // optional 2FA (TOTP) + login log
+  ops: { health: true, selfTest: true, ramLimit: { enabled: false, mb: 160, restart: true } }   // health page, post-update self-test, soft RAM limit
 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -309,82 +494,146 @@ const clampInt = (v, d, min, max) => Math.round(clampNum(v, d, min, max));
 
 let raw = {};
 try { raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch { /* erster Start */ }
-let cfg = merge(DEFAULTS, raw);
+const cfg = merge(DEFAULTS, raw);   // global: web, lang, accounts[]
+const GCFG = cfg;
 setLang(cfg.lang);
+const accId = (v, used) => { v = String(v || '').toLowerCase(); if (/^[a-z0-9]{1,12}$/.test(v) && !used.has(v)) return v; let n; do { n = crypto.randomBytes(4).toString('hex'); } while (used.has(n)); return n; };
+{   // Migration: Einzel-Account-Konfiguration (bis 3.4) -> accounts[]
+  const legacy = { id: 'main' };
+  for (const k of ['server', 'account', 'autoAfk', 'autoConnect', 'reconnect', 'afk', 'autoEat', 'shards', 'move']) if (k in raw) legacy[k] = raw[k];
+  const list = Array.isArray(raw.accounts) && raw.accounts.length ? raw.accounts : [legacy];
+  const used = new Set();
+  cfg.accounts = [];
+  for (const a of list.slice(0, MAX_ACCOUNTS)) {
+    const m = merge(ACC_DEFAULTS, isObj(a) ? a : {});
+    m.id = accId(m.id, used); used.add(m.id);
+    m.name = String(m.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+    cfg.accounts.push(m);
+  }
+}
 
+const SEC_PFX = 'enc1:';   // Geheimnisse in config.json: AES-256-GCM mit data/auth.key (gleiche Schicht wie der Microsoft-Login)
+const sealStr = (v, n) => (v ? SEC_PFX + sealBuf(Buffer.from(String(v), 'utf8'), n).toString('base64') : '');
+const openStr = (v, n) => { v = String(v || ''); if (!v.startsWith(SEC_PFX)) return v; try { return openBuf(Buffer.from(v.slice(SEC_PFX.length), 'base64'), n).toString('utf8'); } catch { return ''; } };
+cfg.discord.token = openStr(cfg.discord.token, 'discord-token');
+cfg.security.totp.secret = openStr(cfg.security.totp.secret, 'totp-secret');
+for (const a of cfg.accounts) a.proxy.password = openStr(a.proxy.password, 'proxy-' + a.id);
 function saveCfg() {
+  const o = JSON.parse(JSON.stringify(cfg));
+  o.discord.token = sealStr(cfg.discord.token, 'discord-token');
+  o.security.totp.secret = sealStr(cfg.security.totp.secret, 'totp-secret');
+  for (const a of o.accounts) a.proxy.password = sealStr(a.proxy.password, 'proxy-' + a.id);
   const tmp = CONFIG_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(o, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, CONFIG_FILE);
 }
-const publicConfig = () => { const c = JSON.parse(JSON.stringify(cfg)); delete c.web.passHash; return c; };
+if ((raw.discord && raw.discord.token && !String(raw.discord.token).startsWith(SEC_PFX)) ||
+    (Array.isArray(raw.accounts) && raw.accounts.some(a => a && a.proxy && a.proxy.password && !String(a.proxy.password).startsWith(SEC_PFX)))) saveCfg();   // Klartext migrieren
+const publicAccountConfig = a => {
+  const c = JSON.parse(JSON.stringify(a));
+  c.proxy.passwordSet = !!c.proxy.password; c.proxy.password = '';   // Passwort verlässt den Server nie
+  c.web = { lanOnly: cfg.web.lanOnly }; c.lang = cfg.lang;
+  return c;
+};
 
 const cleanTexts = s => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 300);
 
-function applyConfig(b) {
-  b = JSON.parse(JSON.stringify(b || {}));
-  delete b.autoAfk; // wird über den Schalter gesetzt
-  delete b.lang;    // wird über /api/lang gesetzt
-  const lan = b.web && typeof b.web.lanOnly === 'boolean' ? b.web.lanOnly : cfg.web.lanOnly;
-  delete b.web;     // Port/Passwort sind über diese Schnittstelle nicht änderbar
-  const n = merge(cfg, b);
-  n.web = { ...cfg.web, lanOnly: lan };
-  // Server-Adresse prüfen ("host" oder "host:port"; keine Sonderzeichen)
-  let host = String(n.server.host || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
-  const pm = /^(.*):(\d{1,5})$/.exec(host);
-  if (pm && !pm[1].includes(':')) { host = pm[1]; n.server.port = Number(pm[2]); }
-  if (host && !/^[A-Za-z0-9._-]{1,253}$/.test(host)) throw new UserError(t('badHost'));
-  n.server.host = host;
-  n.server.port = clampInt(n.server.port, 25565, 1, 65535);
-  n.server.version = String(n.server.version || '').trim();
-  if (n.server.version && !/^(\d{1,2}(\.\d{1,3}){1,2}|\d{2}w\d{2}[a-z])$/.test(n.server.version)) throw new UserError(t('badVersion'));
-  n.account.auth = n.account.auth === 'offline' ? 'offline' : 'microsoft';
-  n.account.username = String(n.account.username).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
-  n.autoConnect = !!n.autoConnect;
-  n.lang = n.lang === 'de' ? 'de' : 'en';
-  n.reconnect.delaySec = clampInt(n.reconnect.delaySec, 30, 5, 3600);
-  const f = n.afk;
-  f.joinDelaySec = clampNum(f.joinDelaySec, 4, 0, 300);
-  f.lobbyCommand = String(f.lobbyCommand || '').trim().slice(0, 256);
-  f.lobbyWaitSec = clampNum(f.lobbyWaitSec, 6, 1, 120);
-  f.command = String(f.command || '').trim().slice(0, 256) || '/afk';
-  f.stableSec = clampNum(f.stableSec, 8, 3, 120);
-  f.confirmText = cleanTexts(f.confirmText);
-  f.lostText = cleanTexts(f.lostText);
-  f.moveThreshold = clampNum(f.moveThreshold, 5, 1, 100);
-  f.graceSec = clampNum(f.graceSec, 30, 5, 300);
-  f.enterTimeoutSec = clampNum(f.enterTimeoutSec, 45, 10, 300);
-  f.maxAttempts = clampInt(f.maxAttempts, 5, 1, 50);
-  cfg = n;
-  saveCfg();
-  log('sys', t('cfgSaved'));
-  emit('config', publicConfig());
-  pushStatus();
+/* ====================== Proxy (SOCKS5 / HTTP CONNECT) ======================
+ * Nur für die Spielverbindung. Reine Node-Bibliotheken (kein neues Paket). Der Host-Name wird vom Proxy aufgelöst. */
+async function socks5(sock, take, px, host, port) {
+  const auth = !!(px.username || px.password);
+  sock.write(Buffer.from(auth ? [5, 2, 0, 2] : [5, 1, 0]));
+  const m = await take(2);
+  if (m[0] !== 5) throw new Error('SOCKS: bad reply');
+  if (m[1] === 2) {
+    const u = Buffer.from(px.username), p = Buffer.from(px.password);
+    if (u.length > 255 || p.length > 255) throw new Error('SOCKS: login too long');
+    sock.write(Buffer.concat([Buffer.from([1, u.length]), u, Buffer.from([p.length]), p]));
+    if ((await take(2))[1] !== 0) throw new Error('SOCKS: login failed');
+  } else if (m[1] !== 0) throw new Error('SOCKS: no acceptable login method');
+  const h = Buffer.from(host);
+  sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, h.length]), h, Buffer.from([port >> 8, port & 255])]));
+  const r = await take(4);
+  if (r[1] !== 0) throw new Error('SOCKS: connect failed (code ' + r[1] + ')');
+  await take(r[3] === 1 ? 6 : r[3] === 4 ? 18 : (await take(1))[0] + 2);
+}
+async function httpConnect(sock, take, px, host, port) {
+  let req = `CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n`;
+  if (px.username || px.password) req += 'Proxy-Authorization: Basic ' + Buffer.from(px.username + ':' + px.password).toString('base64') + '\r\n';
+  sock.write(req + '\r\n');
+  let head = '';
+  while (!head.endsWith('\r\n\r\n')) { head += String.fromCharCode((await take(1))[0]); if (head.length > 8192) throw new Error('HTTP proxy: bad reply'); }
+  const m = /^HTTP\/1\.[01] (\d{3})/.exec(head);
+  if (!m || m[1] !== '200') throw new Error('HTTP proxy: ' + (m ? m[1] : 'bad reply'));
+}
+function proxyConnect(px, host, port) {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host: px.host, port: px.port });
+    let done = false;
+    const fail = e => { if (done) return; done = true; clearTimeout(tm); sock.destroy(); reject(e instanceof Error ? e : new Error(String(e))); };
+    const tm = setTimeout(() => fail(new Error('Proxy timeout')), 15000);
+    sock.on('error', fail);
+    sock.on('close', () => fail(new Error('Proxy closed')));
+    const take = n => new Promise(res => {          // liest genau n Bytes, ohne mehr zu verbrauchen
+      const tryRead = () => { const d = sock.read(n); if (d) { sock.removeListener('readable', tryRead); res(d); } };
+      sock.on('readable', tryRead); tryRead();
+    });
+    sock.once('connect', () => {
+      (px.type === 'http' ? httpConnect : socks5)(sock, take, px, host, port).then(() => { if (done) return; done = true; clearTimeout(tm); resolve(sock); }, fail);
+    });
+  });
 }
 
 /* ====================== Log & Live-Verteilung (SSE) ====================== */
 const LOG_MAX = 400;
-const logs = [];
 const clients = new Set();
+const INST = new Map();                 // Account-ID -> Instanz (createAccount)
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-function emit(ev, data) {
+function emitAll(ev, data) {
   if (!clients.size) return;
   const msg = `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const r of clients) r.write(msg);
 }
-function log(type, text) {
+function log(type, text) {              // globale Meldungen (Anmeldung, Updates, Passwort ...) erscheinen in allen Account-Konsolen
+  let first = true;
+  for (const i of INST.values()) { i.log(type, text, !first); first = false; }
+  if (first && type !== 'chat') console.log(`[${type}] ${text}`);
+}
+const getInst = id => INST.get(String(id || '')) || INST.values().next().value;
+function initPayload() {
+  const accs = {};
+  for (const [id, i] of INST) accs[id] = { name: i.cfg.name, logs: i.logs, status: i.status(), config: i.publicConfig(), shards: i.shardsView() };
+  return { order: [...INST.keys()], accs, discord: discordView(), ops: opsView() };
+}
+
+/* ====================== Account-Instanz ======================
+ * Jeder Account hat seinen eigenen Zustand, Log, Verbindung, Auto-AFK/Eat/Move/Shards und (optional) Proxy.
+ * "cfg" ist hier die Konfiguration DIESES Accounts; die globale Konfiguration heißt GCFG. */
+function createAccount(acc) {
+const cfg = acc, id = acc.id;
+const logs = [];
+const timersAll = [];
+const authDir = id === 'main' ? AUTH_DIR : path.join(AUTH_DIR, id);
+fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
+hardenAuth(authDir);
+let authEncAt = 0, authEncV = 'none';
+const authEncState = () => { if (Date.now() - authEncAt > 60000) { authEncAt = Date.now(); authEncV = authState(authDir, id === 'main'); } return authEncV; };
+const emit = (ev, data) => emitAll(ev, { acc: id, data });
+function log(type, text, quiet) {
   const e = { t: Date.now(), type, text: String(text) };
   logs.push(e);
   if (logs.length > LOG_MAX) logs.shift();
   emit('log', e);
-  if (type !== 'chat') console.log(`[${type}] ${e.text}`);
+  if (type === 'chat' && !quiet) discordLive(id, e.text);
+  if (type !== 'chat' && !quiet) console.log(`[${id}:${type}] ${e.text}`);
 }
 let pushTimer = null;
 function pushStatus() {
   if (!clients.size || pushTimer) return;
   pushTimer = setTimeout(() => { pushTimer = null; emit('status', status()); }, 200);
 }
-
+const publicConfig = () => publicAccountConfig(acc);
 /* ====================== Zustand ====================== */
 const S = {
   state: 'offline',          // offline | connecting | online | waiting
@@ -412,7 +661,7 @@ const S = {
   timers: {}
 };
 S.afk.phase = cfg.autoAfk ? 'idle' : 'off';
-Object.assign(S, { pos: null, health: null, food: null, dim: null });
+Object.assign(S, { pos: null, health: null, food: null, dim: null, eat: newEat(), shard: newShard(), move: newMove(), sell: newSell(), click: newClick() });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clean = s => String(s).replace(/§./g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
 function setState(s) { S.state = s; pushStatus(); }
@@ -435,6 +684,15 @@ function status() {
   return {
     state: S.state,
     autoAfk: cfg.autoAfk,
+    autoEat: cfg.autoEat?.enabled,
+    autoSell: cfg.autoSell?.enabled,
+    sell: { busy: !!S.sell?.busy },
+    invMgr: cfg.invMgr?.enabled,
+    autoClick: cfg.autoClick?.enabled,
+    click: { busy: !!S.click?.busy },
+    inv: { busy: !!S.sell?.dropping },
+    move: { on: cfg.move?.enabled, busy: !!S.move?.busy },
+    eat: { busy: !!S.eat?.busy, menu: S.eat?.menu },
     secure: SECURE,
     app: appInfo(),
     afk: {
@@ -458,7 +716,9 @@ function status() {
     msa: S.msa,
     lastKick: S.lastKick,
     memMB: Math.round(process.memoryUsage().rss / 1048576),
-    tempC: cpuTemp()
+    tempC: cpuTemp(),
+    authEnc: authEncState(),
+    proxy: cfg.proxy.type !== 'none' && cfg.proxy.host ? `${cfg.proxy.type} ${cfg.proxy.host}:${cfg.proxy.port}` : ''
   };
 }
 
@@ -516,6 +776,7 @@ function endCleanup() {
   S.afkToken++;
   S.spawnWaiters.length = 0;
   Object.assign(S.afk, { anchor: null, lastPos: null, confirmed: false, attempts: 0, cooldownUntil: 0 });
+  S.eat = newEat(); S.shard = newShard(); S.move = newMove(); S.sell = newSell(); S.click = newClick();
   Object.assign(S, { onlineSince: null, msa: null, pos: null, health: null, food: null, dim: null });
   for (const k of ['connect', 'tick']) clearTimeout(S.timers[k]);
   setPhase(cfg.autoAfk ? 'idle' : 'off');
@@ -529,16 +790,51 @@ function hardEnd(c, why) {
   if (S.bot === c) { endCleanup(); scheduleReconnect(); }
 }
 
+/* ---- Discord-Alarme + Notfall-Regel (nur index.js; nutzt die vorhandene Discord-Bridge) ---- */
+const alertT = {};
+function alertDc(kind, msg, force) {
+  const A = cfg.alerts;
+  if (!force && !(A.enabled && A[kind])) return;
+  const now = Date.now();
+  if (now - (alertT[kind] || 0) < 60000) return;   // höchstens 1 Alarm je Art und Minute
+  alertT[kind] = now;
+  discordSend('⚠ ' + (INST.size > 1 ? `[${cfg.name || id}] ` : '') + msg);
+}
+let hpLow = false, wasDead = false;
+function healthWatch(hp) {
+  if (!Number.isFinite(hp)) return;
+  const A = cfg.alerts, E = cfg.emergency;
+  if (hp <= 0) { if (!wasDead) { wasDead = true; alertDc('death', L('Died.', 'Gestorben.')); } return; }
+  wasDead = false;
+  if (hp <= A.hp) alertDc('lowHp', L(`Low health: ${hp} / 20.`, `Niedrige Lebenspunkte: ${hp} / 20.`));
+  if (!E.enabled) { hpLow = false; return; }
+  if (hp <= E.hp) { if (!hpLow) { hpLow = true; emergencyAct(hp); } }
+  else if (hp > E.hp + 4) hpLow = false;   // Hysterese: erst bei deutlicher Erholung wieder scharf
+}
+function emergencyAct(hp) {
+  const E = cfg.emergency, cmd = E.action === 'command' && E.command && S.bot && S.state === 'online';
+  log('warn', L(`Emergency rule: health ${hp} ≤ ${E.hp} → ${cmd ? 'command sent' : 'disconnecting'}.`, `Notfall-Regel: Leben ${hp} ≤ ${E.hp} → ${cmd ? 'Befehl gesendet' : 'Trennen'}.`));
+  alertDc('emergency', L(`Emergency rule triggered at health ${hp}: ${cmd ? 'command sent' : 'disconnected (no auto-reconnect)'}.`, `Notfall-Regel bei ${hp} Leben: ${cmd ? 'Befehl gesendet' : 'getrennt (kein Auto-Reconnect)'}.`), true);
+  if (cmd) { try { sendRaw(S.bot, E.command); } catch { /* ignorieren */ } }
+  else {
+    cfg.autoConnect = false; saveCfg();   // wie der Stopp-Knopf: kein Wiederverbinden nach einem Neustart des Dienstes
+    if (cfg.autoAfk) setAutoAfk(false);
+    disconnect();
+  }
+}
+
 function scheduleReconnect() {
   if (S.manualStop) return;
   const info = S.endInfo;
   if (/\bban(ned)?\b|gebannt|gesperrt/i.test(info)) {
     S.manualStop = true;
     log('err', t('banned'));
+    alertDc('kick', L('Banned – automatic reconnecting stopped.', 'Gebannt – automatisches Wiederverbinden gestoppt.'));
     setState('offline');
     return;
   }
   S.attempt++;
+  if (S.attempt === cfg.alerts.failAfter) alertDc('kick', L(`${S.attempt} failed connection attempts in a row.`, `${S.attempt} Verbindungsversuche in Folge fehlgeschlagen.`));
   let delay = cfg.reconnect.delaySec;
   if (/throttl|too fast|zu schnell/i.test(info)) delay = Math.max(delay, 60);
   if (/bereits|already (online|connected|logged)|doppelt|duplicate/i.test(info)) {   // Konto wirkt noch angemeldet (Geister-Verbindung oder zweites Gerät)
@@ -607,6 +903,8 @@ function onText(text, isBar, isPlayer) {
   text = clip(clean(text));
   if (!text) return;
   if (!isBar) log('chat', text);
+  if (!isPlayer && S.shard.waitUntil > Date.now()) shardText(text);
+  if (!isPlayer && SS.waitUntil > Date.now()) statText(text);
   if (!cfg.autoAfk || isPlayer) return;           // Spielerchat wird nie ausgewertet
   const A = S.afk;
   if (A.phase === 'entering') {
@@ -640,18 +938,39 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     port: tPort,
     username: account.username,
     auth: account.auth,
-    profilesFolder: AUTH_DIR,          // Microsoft-Token wird hier gespeichert → kein erneutes Anmelden
+    profilesFolder: authDir,          // Microsoft-Token wird hier gespeichert → kein erneutes Anmelden
     hideErrors: true,
     checkTimeoutInterval: 60 * 1000,
     onMsaCode: d => {
       clearTimeout(S.timers.connect);
-      S.msa = { code: d.user_code, url: d.verification_uri };
-      log('warn', t('msaNeeded', { u: d.verification_uri, c: d.user_code }));
+      let url = 'https://www.microsoft.com/link';
+      try {
+        const u = new URL(String(d.verification_uri));
+        if (u.protocol === 'https:' && /(^|\.)(microsoft\.com|live\.com|microsoftonline\.com|aka\.ms)$/.test(u.hostname)) url = u.href; else log('warn', t('msaBadUrl'));
+      } catch { log('warn', t('msaBadUrl')); }
+      const code = /^[A-Za-z0-9]{4,16}$/.test(String(d.user_code)) ? String(d.user_code) : '';
+      if (!code) return log('err', t('msaBadUrl'));
+      S.msa = { code, url };
+      log('warn', t('msaNeeded', { u: url, c: code }), true);   // quiet: der Code landet nicht im System-Journal
       pushStatus();
     }
   };
   if (how.version) opts.version = how.version;
   else if (server.version) opts.version = server.version;
+  const px = cfg.proxy;
+  if (px.type !== 'none' && px.host) {                 // Spielverbindung über Proxy (Microsoft-Anmeldung läuft direkt)
+    if (!opts.version) log('warn', t('proxyVer'));
+    opts.connect = client => {
+      proxyConnect(px, tHost, tPort).then(sock => {
+        if (S.bot !== client) return sock.destroy();
+        client.setSocket(sock); client.emit('connect');
+      }, e => {
+        log('err', t('proxyFail', { e: String(e && e.message).slice(0, 100) }));
+        S.endInfo += ' proxy ' + (e && e.message);
+        client.emit('error', e);
+      });
+    };
+  }
 
   let c;
   try { c = mc.createClient(opts); }
@@ -703,11 +1022,16 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     for (const f of [{ key, value }, { key, payload: value }]) { try { c.write('cookie_response', f); return; } catch { /* nächste Feldvariante */ } }
     log('warn', t('cookieFail'));
   });
-  c.on('transfer', p => {
+  c.on('transfer', async p => {
     if (S.bot !== c) return;
     const host = String((p && p.host) || ''), port = Number(p && p.port);
     if (!/^[A-Za-z0-9._-]{1,253}$/.test(host) || !(port > 0 && port < 65536)) return log('warn', t('badTransfer'));
     if (net.isIP(host) && isLanClient(host)) return log('warn', t('privTransfer'));
+    if (!net.isIP(host) && !(cfg.proxy.type !== 'none' && cfg.proxy.host)) {   // Name zeigt auf Heimnetz/localhost? (mit Proxy löst dieser auf)
+      try { if ((await dns.promises.lookup(host, { all: true })).some(x => isLanClient(x.address))) return log('warn', t('privTransfer')); }
+      catch { return log('warn', t('badTransfer')); }
+      if (S.bot !== c) return;
+    }
     if (S.hops >= 3) return log('warn', t('tooManyHops'));
     S.transferTo = { host, port };
     log('sys', t('transferLog', { h: host, p: port }));
@@ -719,10 +1043,14 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     note(`${meta.state}/${meta.name}`);
     if (meta.state !== 'play') return;
     try {
+    eatPacket(c, meta.name, d);
+    sellPacket(c, meta.name, d);
+    if (meta.name === 'login') setTimeout(() => applyView(c), 700);   // nach den eigenen Einstellungen der Bibliothek
+    shardPacket(meta.name, d);
     switch (meta.name) {
       case 'login': return enterWorld(c, d, 'login');
       case 'respawn': return enterWorld(c, d, 'respawn');
-      case 'update_health': S.health = d.health; S.food = d.food; return pushStatus();
+      case 'update_health': S.health = d.health; S.food = d.food; healthWatch(d.health); return pushStatus();
       case 'position': case 'player_position': case 'sync_player_position': return onTeleport(c, d);
       case 'chat': return onText(comp(d.message), d.position === 2, false);
       case 'system_chat': return onText(comp(d.content), !!d.isActionBar || d.type === 2, false);
@@ -742,11 +1070,14 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     S.lastKick = txt;
     S.endInfo = (S.endInfo + ' ' + txt).slice(-2000);
     log('err', t('kicked', { t: txt }));
+    alertDc('kick', L('Kicked: ', 'Gekickt: ') + txt);
   };
   // Microsoft-Anmeldung fertig -> Hinweis ausblenden und Timeout für den eigentlichen Verbindungsaufbau neu starten
   const authDone = () => {
     if (S.bot !== c || S.state !== 'connecting') return;
     S.msa = null;
+    hardenAuth(authDir);
+    if (authStat.reads + authStat.writes > 0) { try { sealAuthAll(); } catch (e) { log('warn', String(e && e.message).slice(0, 80)); } authEncAt = 0; }   // erst wenn die Bibliothek nachweislich über die Schutzschicht läuft
     clearTimeout(S.timers.connect);
     S.timers.connect = setTimeout(() => {
       if (S.bot === c && S.state === 'connecting') hardEnd(c, t('connTimeout'));
@@ -760,7 +1091,11 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
   c.on('error', e => {
     S.endInfo += ' ' + (e && e.message);
     log('err', t('errLog', { m: e && e.message }));
-    if (S.state === 'connecting' && !S.msa) {
+    if (S.state === 'connecting' && S.msa) {          // Anmeldung gescheitert/abgelaufen: nicht dauernd neue Codes anfordern
+      S.manualStop = true;
+      log('warn', t('msaStop'));
+      setTimeout(() => { if (S.bot === c) hardEnd(c, t('connError')); }, 2000);
+    } else if (S.state === 'connecting') {
       setTimeout(() => { if (S.bot === c && S.state === 'connecting') hardEnd(c, t('connError')); }, 5000);
     }
   });
@@ -897,6 +1232,837 @@ function startMonitor(bot) {
   }, 2000);
 }
 
+/* ====================== Auto-Eat ======================
+ * Reines Protokoll: Die Hotbar wird aus window_items/set_slot mitgelesen. Bei Hunger/Leben unter dem Grenzwert:
+ * erlaubtes Essen wählen -> Hotbar-Slot wechseln -> use_item -> warten bis der Hunger steigt -> Slot zurück.
+ * Pausiert, solange der Server ein Fenster (Menü/Truhe) offen hält. Es werden keine Bewegungspakete gesendet. */
+function newEat() { return { hot: Array(9).fill(null), held: 0, menu: false, busy: false, serverSet: false, token: 0, nextAt: 0, noFoodAt: 0, seq: 0, md: null, look: { yaw: 0, pitch: 0 } }; }
+function foodList(s) {
+  const out = [];
+  for (let x of String(s || '').split(',')) {
+    x = x.trim().toLowerCase().replace(/^minecraft:/, '');
+    if (/^[a-z0-9_]{1,40}$/.test(x) && !out.includes(x)) out.push(x);
+  }
+  return out.slice(0, 40);
+}
+function itemName(c, it) {
+  if (!it || typeof it !== 'object') return null;
+  const n = it.itemCount !== undefined ? it.itemCount : it.count;
+  if (it.present === false || !(n >= 1)) return null;
+  const id = it.itemId !== undefined ? it.itemId : it.blockId;
+  if (!Number.isInteger(id) || id < 0) return null;
+  try {
+    const reg = c.registry && c.registry.items ? c.registry : (S.eat.md = S.eat.md || require('minecraft-data')(c.version));
+    const x = reg.items[id];
+    return x ? x.name : null;
+  } catch { return null; }
+}
+function eatPacket(c, name, d) {
+  const e = S.eat;
+  switch (name) {
+    case 'login': e.menu = false; e.held = 0; e.hot.fill(null); break;
+    case 'respawn': e.menu = false; break;
+    case 'window_items': if (d.windowId === 0 && Array.isArray(d.items)) for (let i = 0; i < 9; i++) e.hot[i] = itemName(c, d.items[36 + i]); break;
+    case 'set_slot': if (d.windowId === 0 && Number.isInteger(d.slot) && d.slot >= 36 && d.slot <= 44) e.hot[d.slot - 36] = itemName(c, d.item); break;
+    case 'held_item_slot': if (Number.isInteger(d.slot)) { e.held = d.slot; if (e.busy) e.serverSet = true; } break;
+    case 'open_window': case 'open_horse_window': e.menu = true; break;
+    case 'close_window': e.menu = false; break;
+    case 'position': case 'player_position': case 'sync_player_position': if (typeof d.yaw === 'number' && typeof d.pitch === 'number') e.look = { yaw: d.yaw, pitch: d.pitch }; break;
+    case 'update_health': setImmediate(eatTick); break;
+  }
+}
+function useItem(c) {
+  const e = S.eat, { yaw, pitch } = e.look;
+  try { c.write('use_item', { hand: 0, sequence: ++e.seq, rotation: { x: yaw, y: pitch }, yaw, pitch }); }
+  catch { c.write('use_item', { hand: 0 }); }
+}
+function eatTick() {
+  const c = S.bot, E = cfg.autoEat, e = S.eat, now = Date.now();
+  if (!c || !E.enabled || e.busy || e.menu || S.move.busy || S.state !== 'online' || S.food == null || S.health == null || S.food >= 20 || now < e.nextAt) return;
+  const emergency = E.minHealth > 0 && S.health > 0 && S.health <= E.minHealth;
+  if (!emergency && S.food > E.hunger * 2) return;
+  if (!emergency && cfg.autoAfk && ['waiting', 'lobby', 'entering'].includes(S.afk.phase)) return;
+  let slot = -1;
+  for (const n of foodList(E.items)) {                       // Reihenfolge der Liste = Priorität
+    const i = e.hot[e.held] === n ? e.held : e.hot.indexOf(n);
+    if (i >= 0) { slot = i; break; }
+  }
+  if (slot < 0) {
+    e.nextAt = now + 5000;
+    if (now - e.noFoodAt > 60000) { e.noFoodAt = now; log('warn', t('eatNoFood')); }
+    return;
+  }
+  eat(c, slot).catch(x => log('warn', t('eatFail', { e: String(x && x.message).slice(0, 80) })));
+}
+async function eat(c, slot) {
+  const e = S.eat, token = ++e.token, orig = e.held, food0 = S.food;
+  const alive = () => S.bot === c && S.state === 'online' && e.token === token && !e.menu;
+  let ok = false;
+  e.busy = true; e.serverSet = false; pushStatus();
+  log('sys', t('eatStart', { n: e.hot[slot], f: food0, h: Math.round(S.health) }));
+  try {
+    if (slot !== orig) { c.write('held_item_slot', { slotId: slot }); e.held = slot; }
+    await sleep(200);
+    if (!alive()) return;
+    useItem(c);
+    for (let i = 0; i < 45 && alive(); i++) { await sleep(100); if (S.food > food0) { ok = true; break; } }
+  } catch (x) {
+    log('warn', t('eatFail', { e: String(x && x.message).slice(0, 80) }));
+  } finally {
+    if (S.bot === c && !e.serverSet && e.held !== orig) { try { c.write('held_item_slot', { slotId: orig }); } catch { /* ignorieren */ } e.held = orig; }   // zurück aufs ursprüngliche Item (bricht auch ein unfertiges Essen ab)
+    e.busy = false; e.nextAt = Date.now() + (ok ? 600 : 5000); pushStatus();
+    if (ok) log('sys', t('eatDone', { f: S.food }));
+    else if (S.bot === c && !e.menu) log('warn', t('eatTimeout'));
+  }
+}
+timersAll.push(setInterval(eatTick, 1000).unref());
+
+/* ====================== Auto-Clicker ======================
+ * left = Block vor dir abbauen (Start, Halten, Ende), right = Rechtsklick auf den Block, use = Item benutzen.
+ * Zielblock = Block in Blickrichtung (Blick vom Server gemeldet) + offsetY. Pausiert bei Menü, Essen, Wackeln, Verkauf, Inventar-Manager. */
+function newClick() { return { busy: false, nextAt: 0 }; }
+function swing(c) { for (const f of [{ hand: 0 }, {}]) { try { return c.write('arm_animation', f); } catch { /* nächste Form */ } } }
+function tryWrite(c, name, f) { try { return c.write(name, f); } catch { const { sequence, ...g } = f; return c.write(name, g); } }
+function clickTarget() {
+  const p = S.pos, { yaw, pitch } = S.eat.look;
+  if (!p) return null;
+  const ry = yaw * Math.PI / 180, rp = pitch * Math.PI / 180;
+  const dx = -Math.sin(ry) * Math.cos(rp), dy = -Math.sin(rp), dz = Math.cos(ry) * Math.cos(rp);
+  const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz), vert = ay >= ax && ay >= az, D = vert ? (dy < 0 ? 2.1 : 1) : 1;
+  return {
+    pos: { x: Math.floor(p.x + dx * D), y: Math.floor(p.y + 1.62 + dy * D) + cfg.autoClick.offsetY, z: Math.floor(p.z + dz * D) },
+    face: vert ? (dy > 0 ? 0 : 1) : ax >= az ? (dx > 0 ? 4 : 5) : (dz > 0 ? 2 : 3)
+  };
+}
+function clickTick() {
+  const c = S.bot, k = S.click;
+  if (!c || !cfg.autoClick.enabled || k.busy || S.eat.busy || S.eat.menu || S.move.busy || S.sell.busy || S.sell.dropping || S.state !== 'online' || !S.pos || Date.now() < k.nextAt) return;
+  if (cfg.autoAfk && ['waiting', 'lobby', 'entering'].includes(S.afk.phase)) return;
+  clickCycle(c).catch(x => { k.busy = false; k.nextAt = Date.now() + 5000; log('warn', t('clickFail', { e: String(x && x.message).slice(0, 80) })); });
+}
+async function clickCycle(c) {
+  const K = cfg.autoClick, k = S.click, tg = clickTarget();
+  if (!tg) return;
+  const ok = () => S.bot === c && S.state === 'online' && K.enabled && !S.eat.menu && !S.eat.busy && !S.move.busy && !S.sell.busy && !S.sell.dropping;
+  const dig = st => tryWrite(c, 'block_dig', { status: st, location: tg.pos, face: tg.face, sequence: ++S.eat.seq });
+  let digging = false;
+  k.busy = true; pushStatus();
+  try {
+    if (K.mode === 'left') {
+      dig(0); digging = true; swing(c);
+      for (const end = Date.now() + K.holdMs; Date.now() < end;) {
+        await sleep(Math.min(250, Math.max(10, end - Date.now())));
+        if (!ok()) return;
+        swing(c);
+      }
+      dig(2); digging = false;
+    } else if (K.mode === 'right') {
+      tryWrite(c, 'block_place', { hand: 0, location: tg.pos, direction: tg.face, face: tg.face, cursorX: 0.5, cursorY: 0.5, cursorZ: 0.5, insideBlock: false, worldBorderHit: false, sequence: ++S.eat.seq });
+      swing(c);
+    } else useItem(c);
+  } finally {
+    if (digging && S.bot === c) { try { dig(1); } catch { /* ignorieren */ } }   // Abbau abbrechen
+    k.busy = false; k.nextAt = Date.now() + K.intervalMs; pushStatus();
+  }
+}
+timersAll.push(setInterval(clickTick, 100).unref());
+
+/* ====================== Sichtweite (Chunks) ======================
+ * Sendet die Client-Einstellungen mit der gewünschten Sichtweite. Der Server lädt höchstens so viele Chunks, wie sein eigener Wert erlaubt.
+ * Die Simulationsdistanz (was Farmen wirklich tickt) legt allein der Server fest. */
+function applyView(c) {
+  if (!c || S.bot !== c || S.state !== 'online') return;
+  const n = cfg.viewDistance;
+  const f = { locale: 'en_US', viewDistance: n, chatFlags: 0, chatColors: true, skinParts: 0x7f, displayedSkinParts: 0x7f, mainHand: 1,
+    enableTextFiltering: false, enableServerListing: true, particleStatus: 0 };
+  for (const name of ['settings', 'client_information']) {
+    try { c.write(name, f); log('sys', t('viewSet', { n })); return; } catch { /* nächster Paketname je Version */ }
+  }
+  log('warn', t('viewFail'));
+}
+
+/* ====================== Auto-Sell ======================
+ * Inventar aus window_items/set_slot (Fenster 0) mitgelesen. Sind >= minStacks erlaubte Stacks da: Befehl senden -> Verkaufsfenster abwarten
+ * -> erlaubte Items per Shift-Klick hineinlegen -> grünes Item im Fenster anklicken -> Fenster schließen. Pausiert Essen/Wackeln/Shards. */
+function newSell() { return { inv: Array(46).fill(null), win: null, busy: false, nextAt: 0, token: 0, invState: 0, dropping: false, dropNextAt: 0 }; }
+function sellPacket(c, name, d) {
+  const s = S.sell, w = s.win;
+  switch (name) {
+    case 'login': s.inv.fill(null); s.win = null; break;
+    case 'respawn': s.win = null; break;
+    case 'open_window': s.win = { id: d.windowId, items: null, stateId: 0 }; break;
+    case 'close_window': if (w && d.windowId === w.id) s.win = null; break;
+    case 'window_items':
+      if (!Array.isArray(d.items)) break;
+      if (d.windowId === 0) { for (let i = 0; i < 46; i++) s.inv[i] = itemName(c, d.items[i]); s.invState = d.stateId || 0; }
+      else if (w && d.windowId === w.id) { w.items = d.items.map(it => itemName(c, it)); w.stateId = d.stateId || 0; }
+      break;
+    case 'set_slot':
+      if (!Number.isInteger(d.slot) || d.slot < 0) break;
+      if (d.windowId === 0 && d.slot < 46) { s.inv[d.slot] = itemName(c, d.item); if (d.stateId !== undefined) s.invState = d.stateId; }
+      else if (w && d.windowId === w.id && w.items && d.slot < w.items.length) { w.items[d.slot] = itemName(c, d.item); if (d.stateId !== undefined) w.stateId = d.stateId; }
+      break;
+  }
+}
+function winClick(c, w, slot, mode, button = 0) {
+  const base = { windowId: w.id, stateId: w.stateId, slot, mouseButton: button, mode, changedSlots: [] };
+  for (const extra of [{ cursorItem: { present: false } }, { cursorItem: { itemCount: 0 } }, { cursorItem: undefined }]) {
+    try { return c.write('window_click', { ...base, ...extra }); } catch { /* nächste Form je Version */ }
+  }
+  throw new Error('window_click');
+}
+function sellTick() {
+  const c = S.bot, A = cfg.autoSell, s = S.sell;
+  if (!c || !A.enabled || s.busy || s.dropping || S.eat.busy || S.eat.menu || S.move.busy || S.state !== 'online' || Date.now() < s.nextAt) return;
+  if (cfg.autoAfk && ['waiting', 'lobby', 'entering'].includes(S.afk.phase)) return;
+  const list = foodList(A.items);
+  let n = 0;
+  for (let i = 9; i < 45; i++) if (list.includes(s.inv[i])) n++;
+  if (n < A.minStacks) return;
+  sell(c).catch(x => log('warn', t('sellFail', { e: String(x && x.message).slice(0, 80) })));
+}
+async function sell(c) {
+  const s = S.sell, A = cfg.autoSell, token = ++s.token;
+  const alive = () => S.bot === c && S.state === 'online' && s.token === token;
+  const wait = async (f, ms) => { for (let i = 0; i < ms / 50 && alive(); i++) { if (f()) return true; await sleep(50); } return false; };
+  let ok = false;
+  s.busy = true; s.win = null; pushStatus();
+  try {
+    say(c, A.command);
+    if (!await wait(() => s.win && s.win.items, 4000)) throw new Error(t('sellNoWin'));
+    const w = s.win, size = w.items.length - 36, list = foodList(A.items);
+    let n = 0;
+    for (let i = Math.max(0, size); i < w.items.length; i++) {
+      if (!alive() || s.win !== w) throw new Error(t('sellAbort'));
+      if (list.includes(w.items[i])) { winClick(c, w, i, 1); n++; await sleep(150); }   // Shift-Klick: Item ins Verkaufsfenster
+    }
+    if (!n) throw new Error(t('sellNothing'));
+    await sleep(500);
+    if (!alive() || s.win !== w) throw new Error(t('sellAbort'));
+    const conf = foodList(A.confirmItems);
+    const g = w.items.findIndex((x, i) => i < size && x && (conf.includes(x) || /^(lime|green)_/.test(x)));
+    if (g < 0) throw new Error(t('sellNoBtn'));
+    winClick(c, w, g, 0);                                                                // grünes Item = Verkauf bestätigen
+    ok = true;
+    await sleep(700);
+    log('sys', t('sellDone', { n }));
+  } finally {
+    if (S.bot === c && s.win) { try { c.write('close_window', { windowId: s.win.id }); } catch { /* ignorieren */ } s.win = null; S.eat.menu = false; }   // Client-Schließen meldet der Server nicht zurück
+    s.busy = false; s.nextAt = Date.now() + (ok ? A.intervalSec : 30) * 1000; pushStatus();
+  }
+}
+timersAll.push(setInterval(sellTick, 1000).unref());
+
+/* ====================== Inventar-Manager ======================
+ * Wirft unerwünschte Items (Liste) automatisch weg: Fenster 0, Klick-Modus 4 / Taste 1 = ganzen Stack droppen.
+ * Nie angefasst: Auto-Sell-Items und (bei aktivem Auto-Eat) erlaubtes Essen. Pausiert bei offenem Fenster, Essen, Wackeln, Verkauf. */
+function unwanted() {
+  const list = foodList(cfg.invMgr.items), keep = new Set([...foodList(cfg.autoSell.items), ...(cfg.autoEat.enabled ? foodList(cfg.autoEat.items) : [])]);
+  const out = [];
+  for (let i = 9; i < 46; i++) { const n = S.sell.inv[i]; if (n && list.includes(n) && !keep.has(n)) out.push(i); }
+  return out;
+}
+function dropTick() {
+  const c = S.bot, s = S.sell;
+  if (!c || !cfg.invMgr.enabled || s.busy || s.dropping || S.eat.busy || S.eat.menu || S.move.busy || S.state !== 'online' || Date.now() < s.dropNextAt) return;
+  if (cfg.autoAfk && ['waiting', 'lobby', 'entering'].includes(S.afk.phase)) return;
+  if (!unwanted().length) return;
+  dropItems(c).catch(x => { s.dropping = false; log('warn', t('invFail', { e: String(x && x.message).slice(0, 80) })); });
+}
+async function dropItems(c) {
+  const s = S.sell, alive = () => S.bot === c && S.state === 'online' && !S.eat.menu && !s.busy;
+  let n = 0;
+  s.dropping = true; pushStatus();
+  try {
+    for (const i of unwanted()) {
+      if (!alive()) break;
+      winClick(c, { id: 0, stateId: s.invState }, i, 4, 1);
+      n++; await sleep(250);
+    }
+    await sleep(500);
+    if (n) log('sys', t('invDrop', { n }));
+  } finally {
+    s.dropping = false;
+    const left = S.bot === c && unwanted().length;
+    if (left) log('warn', t('invFail', { e: t('invStuck') }));
+    s.dropNextAt = Date.now() + (left ? 30000 : 1000); pushStatus();
+  }
+}
+timersAll.push(setInterval(dropTick, 1000).unref());
+
+/* ====================== Springen / Wackeln (gegen AFK-Kick) ======================
+ * ACHTUNG: Sendet Bewegungspakete (Springen = Flugbahn wie im Spiel, Wackeln = Blickwechsel oder kleiner Schritt und zurück).
+ * Nur wenn die Position vom Server bekannt ist, kein Menü offen ist und nicht gegessen wird. Im /afk-Zustand standardmäßig aus. */
+function newMove() { return { busy: false, nextAt: 0 }; }
+function sendPos(c, x, y, z, yaw, pitch, g) {
+  const f = { x, y, z, yaw, pitch, stance: y + 1.62, onGround: g, flags: { onGround: g, hasHorizontalCollision: false } };
+  try { c.write('position_look', f); } catch { c.write('position', f); }
+}
+async function doMove(c) {
+  const M = cfg.move, m = S.move, p = S.pos && { ...S.pos }, { yaw, pitch } = S.eat.look;
+  if (!p) return;
+  const ok = () => S.bot === c && S.state === 'online' && !S.eat.menu && !S.eat.busy;
+  m.busy = true; pushStatus();
+  try {
+    if (M.wiggle === 'look') {
+      for (const d of [12, -12, 0]) { if (!ok()) return; c.write('look', { yaw: yaw + d, pitch, onGround: true, flags: { onGround: true, hasHorizontalCollision: false } }); await sleep(120); }
+    } else if (M.wiggle === 'step') {
+      for (const dx of [0.1, 0.2, 0.3, 0.2, 0.1, 0]) { if (!ok()) return; sendPos(c, p.x + dx, p.y, p.z, yaw, pitch, true); await sleep(60); }
+    }
+    if (M.jump) {
+      let y = p.y, vy = 0.42;
+      for (let i = 0; i < 40 && ok(); i++) {                // Spielphysik: y += vy; vy = (vy - 0.08) * 0.98
+        y += vy; vy = (vy - 0.08) * 0.98;
+        if (y <= p.y) break;
+        sendPos(c, p.x, y, p.z, yaw, pitch, false);
+        await sleep(50);
+      }
+      if (S.bot === c) sendPos(c, p.x, p.y, p.z, yaw, pitch, true);
+    }
+  } finally { m.busy = false; pushStatus(); }
+}
+function moveTick() {
+  const c = S.bot, M = cfg.move, m = S.move, now = Date.now();
+  if (!M.enabled || !c || S.state !== 'online' || m.busy || S.eat.busy || S.eat.menu || !S.pos) return;
+  if (M.wiggle === 'off' && !M.jump) return;
+  const next = () => now + M.intervalSec * 1000 * (0.85 + Math.random() * 0.3);   // leichte Streuung
+  if (!m.nextAt) { m.nextAt = next(); return; }
+  if (now < m.nextAt) return;
+  const ph = S.afk.phase;
+  if (cfg.autoAfk && (['waiting', 'lobby', 'entering'].includes(ph) || (ph === 'active' && !M.duringAfk))) { m.nextAt = next(); return; }
+  m.nextAt = next();
+  doMove(c).catch(x => log('warn', t('moveFail', { e: String(x && x.message).slice(0, 80) })));
+}
+timersAll.push(setInterval(moveTick, 1000).unref());
+
+/* ====================== Shard-Tracker ======================
+ * Liest einen Zahlenwert (Shards) per Chat-Antwort auf einen Befehl ODER aus Scoreboard/Sidebar und speichert den Verlauf
+ * (data/shards.json). Das Muster (Regex) kommt vom Benutzer und läuft mit Zeitlimit, Text und Muster sind begrenzt. */
+const SHARD_FILE = path.join(DATA, `shards-${id}.json`);
+const SH = { samples: [] };
+try { const j = JSON.parse(fs.readFileSync(SHARD_FILE, 'utf8')); if (Array.isArray(j.samples)) SH.samples = j.samples.filter(x => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])).slice(-2500); } catch { /* erster Start */ }
+function newShard() { return { waitUntil: 0, nextAt: 0, last: null, lastChangeAt: 0, noneAt: 0, teams: new Map(), member: new Map() }; }
+function parseShardNum(x) {
+  x = String(x || '').trim().toLowerCase().replace(/[\s_']/g, '');
+  const m = /^([\d.,]+)([kmb])?$/.exec(x);
+  if (!m) return null;
+  let n = m[1].replace(/,/g, '');
+  if (/^\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, '');
+  n = parseFloat(n);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n * ({ k: 1e3, m: 1e6, b: 1e9 }[m[2]] || 1) * 100) / 100;
+}
+function reNum(pattern, text) {
+  let re;
+  try { re = new RegExp(pattern); } catch { return null; }
+  let r;
+  try { r = vm.runInNewContext('re.exec(t)', { re, t: String(text).slice(0, 300) }, { timeout: 50 }); } catch { return null; }
+  if (!r) return null;
+  for (let i = 1; i < r.length; i++) if (r[i]) return parseShardNum(r[i]);
+  return null;
+}
+const shardMatch = text => reNum(cfg.shards.pattern, text);
+function shardRecord(v) {
+  const S2 = S.shard, now = Date.now();
+  S2.last = v;
+  SH.samples.push([now, v]);
+  if (SH.samples.length > 2500) SH.samples.splice(0, SH.samples.length - 2500);
+  try { const t = SHARD_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(SH), { mode: 0o600 }); fs.renameSync(t, SHARD_FILE); } catch { /* ignorieren */ }
+  S2.nextAt = now + cfg.shards.intervalMin * 60000;
+  log('sys', t('shardGot', { v: v.toLocaleString('en-US') }));
+  emit('shards', shardsView());
+}
+function shardText(text) {                       // Antwort auf den Befehl (Chat-Quelle)
+  if (cfg.shards.source !== 'chat') return;
+  const v = shardMatch(text);
+  if (v !== null) { S.shard.waitUntil = 0; shardRecord(v); }
+}
+function shardPacket(name, d) {                  // Scoreboard-Quelle: Zeilen = Team-Präfix + Name + Suffix
+  if (!cfg.shards.enabled || cfg.shards.source !== 'scoreboard') return;
+  const sh = S.shard;
+  if (name === 'teams') {
+    if (typeof d.team !== 'string') return;
+    if (d.mode === 1) { sh.teams.delete(d.team); return; }
+    const cur = sh.teams.get(d.team) || { prefix: '', suffix: '' };
+    if (d.prefix !== undefined) cur.prefix = clean(comp(d.prefix));
+    if (d.suffix !== undefined) cur.suffix = clean(comp(d.suffix));
+    if (sh.teams.size < 200) sh.teams.set(d.team, cur);
+    if (Array.isArray(d.players) && sh.member.size < 500) for (const pl of d.players.slice(0, 100)) sh.member.set(String(pl), d.team);
+    return;
+  }
+  if (name !== 'scoreboard_score' || typeof d.itemName !== 'string') return;
+  const tm = sh.teams.get(sh.member.get(d.itemName)) || { prefix: '', suffix: '' };
+  const line = clean(tm.prefix + d.itemName + tm.suffix + (d.display_name ? ' ' + comp(d.display_name) : ''));
+  const v = shardMatch(line);
+  if (v === null) return;
+  sh.last = v;
+  if (v !== (SH.samples.length ? SH.samples[SH.samples.length - 1][1] : null) && Date.now() - sh.lastChangeAt > 30000) { sh.lastChangeAt = Date.now(); shardRecord(v); }
+}
+function shardTick(manual) {
+  const c = S.bot, sh = S.shard, now = Date.now();
+  if (!cfg.shards.enabled || !c || S.state !== 'online' || now < sh.nextAt) return;
+  if (cfg.shards.source === 'scoreboard') {      // regelmäßig den letzten bekannten Wert festhalten (flache Linie im Diagramm)
+    if (sh.last !== null) shardRecord(sh.last);
+    else sh.nextAt = now + 30000;
+    return;
+  }
+  if (!cfg.shards.command || S.eat.busy || S.sell.busy) return;
+  if (!manual && cfg.autoAfk && ['waiting', 'lobby', 'entering'].includes(S.afk.phase)) return;
+  sh.nextAt = now + cfg.shards.intervalMin * 60000;
+  sh.waitUntil = now + 6000;
+  try { say(c, cfg.shards.command); } catch (x) { log('warn', String(x && x.message).slice(0, 80)); return; }
+  setTimeout(() => {
+    if (sh.waitUntil && S.shard === sh) { sh.waitUntil = 0; if (Date.now() - sh.noneAt > 1800000) { sh.noneAt = Date.now(); log('warn', t('shardNone')); } }
+  }, 6500).unref();
+}
+function shardsView() {
+  const s = SH.samples, last = s[s.length - 1] || null, day = 864e5;
+  const rate = (span, per) => {
+    if (!last) return null;
+    const a = s.find(x => x[0] >= last[0] - span);
+    if (!a || last[0] - a[0] < Math.min(span, 3600e3) * 0.5) return null;
+    return Math.round((last[1] - a[1]) / (last[0] - a[0]) * per * 10) / 10;
+  };
+  let pts = s.filter(x => last && x[0] >= last[0] - day);
+  if (pts.length > 300) { const k = Math.ceil(pts.length / 300); pts = pts.filter((_, i) => i % k === 0 || i === pts.length - 1); }
+  return { on: cfg.shards.enabled, value: last && last[1], at: last && last[0], perHour: rate(3600e3, 3600e3), perDay: rate(day, day), points: pts };
+}
+timersAll.push(setInterval(() => shardTick(false), 10000).unref());
+
+/* ====================== Verlauf / Diagramme (abschaltbar) ======================
+ * Alle 'intervalMin' Minuten ein Messpunkt [Zeit, HP, Hunger, Geld|null] in data/stats-<id>.json. Begrenzt auf keepDays (max. 4000 Punkte).
+ * Geld optional per Chat-Antwort auf einen Befehl (z. B. /bal), gleiche Regex-Auswertung wie beim Shard-Tracker. */
+const STAT_FILE = path.join(DATA, `stats-${id}.json`);
+const ST_ = { pts: [] };
+try { const j = JSON.parse(fs.readFileSync(STAT_FILE, 'utf8')); if (Array.isArray(j.pts)) ST_.pts = j.pts.filter(x => Array.isArray(x) && Number.isFinite(x[0])).slice(-4000); } catch { /* neu */ }
+const SS = { waitUntil: 0, nextAt: 0, tok: 0 };
+function statRecord(money) {
+  const K = cfg.stats, lim = Math.min(4000, Math.ceil(K.keepDays * 1440 / K.intervalMin));
+  ST_.pts.push([Date.now(), Number.isFinite(S.health) ? S.health : null, Number.isFinite(S.food) ? S.food : null, Number.isFinite(money) ? money : null]);
+  if (ST_.pts.length > lim) ST_.pts.splice(0, ST_.pts.length - lim);
+  try { const f = STAT_FILE + '.tmp'; fs.writeFileSync(f, JSON.stringify(ST_), { mode: 0o600 }); fs.renameSync(f, STAT_FILE); } catch { /* ignorieren */ }
+}
+function statText(text) {
+  const v = reNum(cfg.stats.money.pattern, text);
+  if (v !== null) { SS.waitUntil = 0; SS.tok++; statRecord(v); }
+}
+function statTick() {
+  const c = S.bot, now = Date.now(), K = cfg.stats;
+  if (!K.enabled || !c || S.state !== 'online' || now < SS.nextAt) return;
+  if (!K.money.enabled || !K.money.command) { SS.nextAt = now + K.intervalMin * 60000; statRecord(null); return; }
+  if (S.eat.busy || S.sell.busy) return;
+  if (cfg.autoAfk && ['waiting', 'lobby', 'entering'].includes(S.afk.phase)) return;
+  SS.nextAt = now + K.intervalMin * 60000;
+  SS.waitUntil = now + 6000; const tok = ++SS.tok;
+  try { say(c, K.money.command); } catch (x) { SS.waitUntil = 0; statRecord(null); return; }
+  setTimeout(() => { if (SS.tok === tok && SS.waitUntil) { SS.waitUntil = 0; statRecord(null); } }, 6500).unref();
+}
+function statsView(hours) {
+  const now = Date.now(), from = now - hours * 3600e3, K = cfg.stats;
+  const down = a => { if (a.length <= 400) return a; const k = Math.ceil(a.length / 400); return a.filter((_, i) => i % k === 0 || i === a.length - 1); };
+  const col = i => down(ST_.pts.filter(x => x[0] >= from && Number.isFinite(x[i])).map(x => [x[0], x[i]]));
+  return { on: K.enabled, intervalMin: K.intervalMin, moneyOn: K.money.enabled, hp: col(1), food: col(2), money: col(3), shards: down(SH.samples.filter(x => x[0] >= from)) };
+}
+function trimMem() { logs.splice(0, Math.max(0, logs.length - 100)); ST_.pts.splice(0, Math.floor(ST_.pts.length / 2)); }
+timersAll.push(setInterval(statTick, 10000).unref());
+
+function applyConfig(b) {
+  b = JSON.parse(JSON.stringify(b || {}));
+  delete b.autoAfk; // wird über den Schalter gesetzt
+  delete b.lang;    // wird über /api/lang gesetzt
+  delete b.id;
+  if (b.web && typeof b.web.lanOnly === 'boolean') GCFG.web.lanOnly = b.web.lanOnly;   // global (alle Accounts)
+  delete b.web;     // Port/Passwort sind über diese Schnittstelle nicht änderbar
+  if (b.proxy && b.proxy.password === '') delete b.proxy.password;                    // leer = bisheriges Passwort behalten
+  const n = merge(cfg, b);
+  n.name = String(n.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+  const P = n.proxy;
+  P.type = ['socks5', 'http'].includes(P.type) ? P.type : 'none';
+  P.host = String(P.host || '').trim();
+  P.port = clampInt(P.port, 1080, 1, 65535);
+  P.username = String(P.username || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255);
+  P.password = String(P.password || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255);
+  if (P.type !== 'none' && !/^[A-Za-z0-9._:-]{1,253}$/.test(P.host)) throw new UserError(t('proxyBad'));
+  // Server-Adresse prüfen ("host" oder "host:port"; keine Sonderzeichen)
+  let host = String(n.server.host || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '');
+  const pm = /^(.*):(\d{1,5})$/.exec(host);
+  if (pm && !pm[1].includes(':')) { host = pm[1]; n.server.port = Number(pm[2]); }
+  if (host && !/^[A-Za-z0-9._-]{1,253}$/.test(host)) throw new UserError(t('badHost'));
+  n.server.host = host;
+  n.server.port = clampInt(n.server.port, 25565, 1, 65535);
+  n.server.version = String(n.server.version || '').trim();
+  if (n.server.version && !/^(\d{1,2}(\.\d{1,3}){1,2}|\d{2}w\d{2}[a-z])$/.test(n.server.version)) throw new UserError(t('badVersion'));
+  n.account.auth = n.account.auth === 'offline' ? 'offline' : 'microsoft';
+  n.account.username = String(n.account.username).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
+  n.autoConnect = !!n.autoConnect;
+  n.reconnect.delaySec = clampInt(n.reconnect.delaySec, 30, 5, 3600);
+  const f = n.afk;
+  f.joinDelaySec = clampNum(f.joinDelaySec, 4, 0, 300);
+  f.lobbyCommand = String(f.lobbyCommand || '').trim().slice(0, 256);
+  f.lobbyWaitSec = clampNum(f.lobbyWaitSec, 6, 1, 120);
+  f.command = String(f.command || '').trim().slice(0, 256) || '/afk';
+  f.stableSec = clampNum(f.stableSec, 8, 3, 120);
+  f.confirmText = cleanTexts(f.confirmText);
+  f.lostText = cleanTexts(f.lostText);
+  f.moveThreshold = clampNum(f.moveThreshold, 5, 1, 100);
+  f.graceSec = clampNum(f.graceSec, 30, 5, 300);
+  f.enterTimeoutSec = clampNum(f.enterTimeoutSec, 45, 10, 300);
+  f.maxAttempts = clampInt(f.maxAttempts, 5, 1, 50);
+  const E = n.autoEat;
+  E.enabled = !!E.enabled;
+  E.hunger = clampInt(E.hunger, 6, 1, 10);
+  E.minHealth = clampInt(E.minHealth, 8, 0, 20);
+  E.items = foodList(E.items).join(', ');
+  const AS = n.autoSell;
+  AS.enabled = !!AS.enabled;
+  AS.command = String(AS.command || '').trim().slice(0, 256) || '/sell';
+  AS.items = foodList(AS.items).join(', ');
+  AS.confirmItems = foodList(AS.confirmItems).join(', ');
+  AS.minStacks = clampInt(AS.minStacks, 1, 1, 36);
+  AS.intervalSec = clampInt(AS.intervalSec, 15, 5, 3600);
+  const AC = n.autoClick;
+  AC.enabled = !!AC.enabled;
+  AC.mode = ['left', 'right', 'use'].includes(AC.mode) ? AC.mode : 'left';
+  AC.holdMs = clampInt(AC.holdMs, 700, 50, 30000);
+  AC.intervalMs = clampInt(AC.intervalMs, 100, 50, 60000);
+  AC.offsetY = clampInt(AC.offsetY, 0, -3, 3);
+  n.viewDistance = clampInt(n.viewDistance, 10, 2, 32);
+  const AL = n.alerts;
+  AL.enabled = !!AL.enabled; AL.kick = !!AL.kick; AL.death = !!AL.death; AL.lowHp = !!AL.lowHp;
+  AL.hp = clampInt(AL.hp, 6, 1, 19);
+  AL.failAfter = clampInt(AL.failAfter, 3, 1, 50);
+  const EM = n.emergency;
+  EM.enabled = !!EM.enabled;
+  EM.hp = clampInt(EM.hp, 4, 1, 19);
+  EM.action = EM.action === 'command' ? 'command' : 'disconnect';
+  EM.command = String(EM.command || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 256);
+  if (EM.enabled && EM.action === 'command' && !EM.command) throw new UserError(L('Emergency rule: a command is required.', 'Notfall-Regel: Ein Befehl wird benötigt.'));
+  n.invMgr.enabled = !!n.invMgr.enabled;
+  n.invMgr.items = foodList(n.invMgr.items).join(', ');
+  const KS = n.stats;
+  KS.enabled = !!KS.enabled;
+  KS.intervalMin = clampInt(KS.intervalMin, 5, 1, 60);
+  KS.keepDays = clampInt(KS.keepDays, 7, 1, 14);
+  KS.money.enabled = !!KS.money.enabled;
+  KS.money.command = String(KS.money.command || '').trim().slice(0, 256);
+  KS.money.pattern = String(KS.money.pattern || '').trim();
+  if (KS.money.pattern.length > 120) throw new UserError(t('shardBad'));
+  try { new RegExp(KS.money.pattern || '.'); } catch { throw new UserError(t('shardBad')); }
+  const Mv = n.move;
+  Mv.enabled = !!Mv.enabled;
+  Mv.intervalSec = clampInt(Mv.intervalSec, 60, 5, 3600);
+  Mv.jump = !!Mv.jump;
+  Mv.wiggle = ['look', 'step', 'off'].includes(Mv.wiggle) ? Mv.wiggle : 'look';
+  Mv.duringAfk = !!Mv.duringAfk;
+  const SH_ = n.shards;
+  SH_.enabled = !!SH_.enabled;
+  SH_.source = SH_.source === 'scoreboard' ? 'scoreboard' : 'chat';
+  SH_.command = String(SH_.command || '').trim().slice(0, 256);
+  SH_.intervalMin = clampInt(SH_.intervalMin, 5, 1, 1440);
+  SH_.pattern = String(SH_.pattern || '').trim();
+  if (!SH_.pattern || SH_.pattern.length > 120) throw new UserError(t('shardBad'));
+  try { new RegExp(SH_.pattern); } catch { throw new UserError(t('shardBad')); }
+  E.hotkey = /^[A-Za-z0-9]$/.test(String(E.hotkey || '').trim()) ? String(E.hotkey).trim().toLowerCase() : 'e';
+  Object.assign(acc, n);
+  applyView(S.bot);
+  saveCfg();
+  log('sys', t('cfgSaved'));
+  emit('config', publicConfig());
+  pushStatus();
+}
+function api(name, b) {      // kontospezifische API; false = unbekannt
+  switch (name) {
+    case 'start':
+      if (!cfg.server.host || !cfg.account.username) throw new UserError(t('needServer'));
+      cfg.autoConnect = true; saveCfg();
+      if (!cfg.autoAfk) setAutoAfk(true);
+      log('sys', t('startLog'));
+      connect(); break;
+    case 'stop':
+      cfg.autoConnect = false; saveCfg();
+      if (cfg.autoAfk) setAutoAfk(false);
+      log('sys', t('stopLog'));
+      disconnect(); break;
+    case 'send': sendChat(b.text); break;
+    case 'connect': connect(); break;
+    case 'disconnect': disconnect(); break;
+    case 'afk': setAutoAfk(b.enabled); break;
+    case 'autoeat': cfg.autoEat.enabled = !!b.enabled; saveCfg(); log('sys', t('eatToggle', { s: t(cfg.autoEat.enabled ? 'on' : 'off') })); emit('config', publicConfig()); pushStatus(); break;
+    case 'autoclick': cfg.autoClick.enabled = !!b.enabled; saveCfg(); S.click.nextAt = 0; log('sys', t('clickToggle', { s: t(cfg.autoClick.enabled ? 'on' : 'off') })); emit('config', publicConfig()); pushStatus(); break;
+    case 'invmgr': cfg.invMgr.enabled = !!b.enabled; saveCfg(); S.sell.dropNextAt = 0; log('sys', t('invToggle', { s: t(cfg.invMgr.enabled ? 'on' : 'off') })); emit('config', publicConfig()); pushStatus(); break;
+    case 'autosell': cfg.autoSell.enabled = !!b.enabled; saveCfg(); S.sell.nextAt = 0; log('sys', t('sellToggle', { s: t(cfg.autoSell.enabled ? 'on' : 'off') })); emit('config', publicConfig()); pushStatus(); break;
+    case 'shards': cfg.shards.enabled = !!b.enabled; saveCfg(); S.shard.nextAt = 0; log('sys', t('shardToggle', { s: t(cfg.shards.enabled ? 'on' : 'off') })); emit('config', publicConfig()); emit('shards', shardsView()); break;
+    case 'statson': cfg.stats.enabled = !!b.enabled; SS.nextAt = 0; saveCfg(); emit('config', publicConfig()); break;
+    case 'statsclear': ST_.pts.length = 0; try { fs.rmSync(STAT_FILE, { force: true }); } catch { /* ignorieren */ } break;
+    case 'shards/now': if (!cfg.shards.enabled) throw new UserError(t('off')); S.shard.nextAt = 0; shardTick(true); break;
+    case 'move': cfg.move.enabled = !!b.enabled; saveCfg(); S.move.nextAt = 0; log('sys', t('moveToggle', { s: t(cfg.move.enabled ? 'on' : 'off') })); emit('config', publicConfig()); pushStatus(); break;
+    case 'afk/run':
+      if (S.state !== 'online' || !cfg.autoAfk) throw new UserError(t('onlyOnline'));
+      S.afk.attempts = 0;
+      startSequence(t('rManual')); break;
+    case 'config': applyConfig(b); break;
+    case 'forgetms':
+      disconnect();
+      wipeAuth(authDir, id === 'main');
+      if (id !== 'main') { fs.rmSync(authDir, { recursive: true, force: true }); fs.mkdirSync(authDir, { recursive: true, mode: 0o700 }); }
+      authEncAt = 0;
+      log('sys', t('msForgot'));
+      break;
+    case 'clearlog': logs.length = 0; emit('clearlog', null); break;
+    default: return false;
+  }
+  return true;
+}
+function destroy() {
+  S.manualStop = true;
+  try { if (S.bot) S.bot.end(); } catch { /* ignorieren */ }
+  for (const k of Object.keys(S.timers)) clearTimeout(S.timers[k]);
+  for (const k of Object.keys(S.timers)) clearInterval(S.timers[k]);
+  for (const x of timersAll) clearInterval(x);
+  clearTimeout(pushTimer);
+}
+return { id, cfg, logs, S, log, emit, pushStatus, status, publicConfig, shardsView, statsView, trimMem, connect, disconnect, hardEnd, destroy, api, authDir };
+}
+
+/* ====================== Discord-Bridge (private Nachricht) ======================
+ * Reines HTTPS (keine Abhängigkeit): Der Bot öffnet einen DM-Kanal zu DEINER Nutzer-ID und fragt ihn per REST ab.
+ * Nur Nachrichten dieser einen Nutzer-ID werden ausgeführt, nur Befehle mit "!". Der Token liegt nur in data/config.json (0600),
+ * geht nie an den Browser und wird nie geloggt. Live-Chat: neue Chatzeilen werden gebündelt an die DM gesendet. */
+const L = (en, de) => (LANGV === 'de' ? de : en);
+const DC = { ch: null, lastId: null, bot: '', err: '', timer: null, run: 0, acc: null, buf: [], flushT: null, q: Promise.resolve() };
+const discordView = () => {
+  const D = GCFG.discord;
+  return { enabled: D.enabled, userId: D.userId, live: D.live, tokenSet: !!D.token, bot: DC.bot, err: DC.err, state: !D.enabled ? 'off' : DC.err ? 'error' : DC.ch ? 'ok' : 'connecting' };
+};
+function dcReq(method, p, body) {
+  return new Promise((resolve, reject) => {
+    const data = body ? Buffer.from(JSON.stringify(body)) : null;
+    const req = https.request({
+      host: 'discord.com', path: '/api/v10' + p, method, timeout: 15000,
+      headers: { Authorization: 'Bot ' + GCFG.discord.token, 'User-Agent': `DiscordBot (https://github.com/Hansi1234onandroid/StasisCore-AFK, ${VERSION})`, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) }
+    }, res => {
+      const ch = []; let n = 0;
+      res.on('data', d => { n += d.length; if (n > 1e6) req.destroy(new Error('too large')); else ch.push(d); });
+      res.on('end', () => {
+        let j = null; try { j = JSON.parse(Buffer.concat(ch).toString('utf8')); } catch { /* leer */ }
+        if (res.statusCode >= 200 && res.statusCode < 300) return resolve(j);
+        const e = new Error('HTTP ' + res.statusCode); e.status = res.statusCode;
+        e.retry = res.statusCode === 429 ? Math.min(60, Number(j && j.retry_after) || Number(res.headers['retry-after']) || 5) : 0;
+        reject(e);
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+function discordStop() { DC.run++; clearTimeout(DC.timer); clearTimeout(DC.flushT); DC.flushT = null; DC.ch = null; DC.lastId = null; DC.bot = ''; DC.err = ''; DC.buf.length = 0; }
+function discordStart() {
+  discordStop();
+  const D = GCFG.discord;
+  if (!D.enabled || !D.token || !D.userId) return;
+  const run = DC.run;
+  const setErr = m => { if (DC.err !== m) { DC.err = m; emitAll('discord', discordView()); } };
+  const loop = async () => {
+    let wait = 3000;
+    try {
+      if (!DC.ch) {
+        const me = await dcReq('GET', '/users/@me');
+        const ch = await dcReq('POST', '/users/@me/channels', { recipient_id: D.userId });
+        if (run !== DC.run) return;
+        DC.bot = String((me && me.username) || '').slice(0, 60); DC.ch = ch.id;
+        const last = await dcReq('GET', `/channels/${DC.ch}/messages?limit=1`);   // Grundlinie: alte Nachrichten werden nie ausgeführt
+        if (run !== DC.run) return;
+        DC.lastId = last && last[0] ? last[0].id : '0';
+        log('sys', L('Discord bot connected.', 'Discord-Bot verbunden.'));
+        discordSend(L('Connected. Send !help for the commands.', 'Verbunden. Mit !help siehst du die Befehle.'));
+      } else {
+        const msgs = await dcReq('GET', `/channels/${DC.ch}/messages?limit=50&after=${DC.lastId}`);
+        if (run !== DC.run) return;
+        const list = (Array.isArray(msgs) ? msgs : []).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+        for (const m of list) {
+          DC.lastId = m.id;
+          if (m.author && m.author.id === D.userId && !m.author.bot && m.content) await discordCommand(String(m.content));
+        }
+      }
+      setErr('');
+      emitAll('discord', discordView());
+    } catch (e) {
+      if (run !== DC.run) return;
+      DC.ch = null;
+      if (e.status === 401) { setErr(L('Invalid bot token.', 'Ungültiger Bot-Token.')); return; }   // endgültig: erst nach neuem Speichern wieder
+      setErr(e.status === 403 || e.status === 400
+        ? L('Cannot open a DM (check the user ID; you need a shared server with the bot and DMs allowed).', 'DM nicht möglich (Nutzer-ID prüfen; ihr braucht einen gemeinsamen Server und erlaubte DMs).')
+        : String(e && e.message).slice(0, 80));
+      wait = e.retry ? e.retry * 1000 : 30000;
+    }
+    if (run === DC.run) DC.timer = setTimeout(loop, wait);
+  };
+  DC.timer = setTimeout(loop, 500);
+  emitAll('discord', discordView());
+}
+function discordSend(text, code) {
+  if (!DC.ch) return;
+  const ch = DC.ch, run = DC.run;
+  let m = String(text).replace(/```/g, "'''");
+  if (m.length > 1850) m = m.slice(0, 1850) + '…';
+  const content = code ? '```\n' + m + '\n```' : m;
+  DC.q = DC.q.then(async () => {
+    for (let i = 0; i < 3; i++) {
+      if (run !== DC.run) return;
+      try { await dcReq('POST', `/channels/${ch}/messages`, { content, allowed_mentions: { parse: [] } }); await sleep(700); return; }
+      catch (e) { if (e.retry) await sleep(e.retry * 1000); else return; }
+    }
+  }).catch(() => { /* ignorieren */ });
+}
+function discordLive(id, text) {
+  if (!DC.ch || !GCFG.discord.live) return;
+  const i = INST.get(id), tag = INST.size > 1 ? `[${(i && i.cfg.name) || id}] ` : '';
+  if (DC.buf.length < 25) DC.buf.push(tag + text); else if (DC.buf.length === 25) DC.buf.push('…');
+  if (!DC.flushT) DC.flushT = setTimeout(() => { DC.flushT = null; const b = DC.buf.splice(0); if (b.length) discordSend(b.join('\n'), true); }, 3000);
+}
+const DC_TOGGLE = { afk: 'afk', eat: 'autoeat', sell: 'autosell', inv: 'invmgr', clicker: 'autoclick', move: 'move' };
+async function discordCommand(text) {
+  const m = /^!(\w+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  if (!m) return discordSend(L('Commands start with !  – see !help', 'Befehle beginnen mit !  – siehe !help'));
+  const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
+  const inst = INST.get(DC.acc) || INST.values().next().value;
+  const ok = () => discordSend('✓');
+  try {
+    switch (cmd) {
+      case 'help':
+        return discordSend(L(
+          '!status\n!chat [n]   last chat lines\n!log [n]    last log lines\n!say <text>  chat or /command\n!start  !stop  !connect  !disconnect\n!afk|eat|sell|inv|clicker|move on|off\n!live on|off  forward chat live\n!acc [id]  list/select account',
+          '!status\n!chat [n]   letzte Chatzeilen\n!log [n]    letzte Logzeilen\n!say <Text>  Chat oder /Befehl\n!start  !stop  !connect  !disconnect\n!afk|eat|sell|inv|clicker|move on|off\n!live on|off  Chat live weiterleiten\n!acc [id]  Account anzeigen/wählen'), true);
+      case 'acc':
+        if (arg) { if (!INST.has(arg.toLowerCase())) throw new UserError(L('Unknown account.', 'Unbekannter Account.')); DC.acc = arg.toLowerCase(); return ok(); }
+        return discordSend([...INST.values()].map(i => `${i.id === inst.id ? '*' : ' '} ${i.id}  ${i.cfg.name || i.cfg.account.username}`).join('\n'), true);
+      case 'status': {
+        const s = inst.status(), on = v => (v ? 'on' : 'off');
+        return discordSend([
+          `${inst.cfg.name || inst.id}: ${s.state}${s.uptime ? ' (' + s.uptime + ' s)' : ''}`,
+          `Server: ${s.server || '-'}  Version: ${s.version || '-'}`,
+          `AFK: ${s.autoAfk ? s.afk.phase : 'off'}${s.pos ? `  Pos: ${s.pos.x} ${s.pos.y} ${s.pos.z}` : ''}`,
+          `HP: ${s.health ?? '-'}/20  Food: ${s.food ?? '-'}/20`,
+          `Eat ${on(s.autoEat)} · Sell ${on(s.autoSell)} · Inv ${on(s.invMgr)} · Clicker ${on(s.autoClick)} · Move ${on(s.move && s.move.on)}`,
+          s.lastKick ? `Kick: ${s.lastKick}` : ''
+        ].filter(Boolean).join('\n'), true);
+      }
+      case 'chat': case 'log': {
+        const n = clampInt(arg, 15, 1, 40);
+        const rows = inst.logs.filter(e => cmd === 'log' || e.type === 'chat').slice(-n);
+        return discordSend(rows.length ? rows.map(e => `${new Date(e.t).toLocaleTimeString(LANGV === 'de' ? 'de-DE' : 'en-GB')} ${e.type === 'chat' ? '' : '· '}${e.text}`).join('\n') : L('No messages yet.', 'Noch keine Nachrichten.'), true);
+      }
+      case 'say': if (!arg) throw new UserError(L('Usage: !say <text>', 'Nutzung: !say <Text>')); inst.api('send', { text: arg }); return ok();
+      case 'start': case 'stop': case 'connect': case 'disconnect': inst.api(cmd, {}); return ok();
+      case 'live': {
+        const v = /^(on|an|1|true)$/i.test(arg), o = /^(off|aus|0|false)$/i.test(arg);
+        if (!v && !o) throw new UserError(L('Usage: !live on|off', 'Nutzung: !live on|off'));
+        GCFG.discord.live = v; saveCfg(); emitAll('discord', discordView()); return ok();
+      }
+      default:
+        if (DC_TOGGLE[cmd]) {
+          const v = /^(on|an|1|true)$/i.test(arg), o = /^(off|aus|0|false)$/i.test(arg);
+          if (!v && !o) throw new UserError(L(`Usage: !${cmd} on|off`, `Nutzung: !${cmd} on|off`));
+          inst.api(DC_TOGGLE[cmd], { enabled: v }); return ok();
+        }
+        return discordSend(L('Unknown command – see !help', 'Unbekannter Befehl – siehe !help'));
+    }
+  } catch (e) {
+    discordSend('⚠ ' + (e instanceof UserError ? e.message : L('Error.', 'Fehler.')));
+  }
+}
+function discordConfig(b) {
+  const D = GCFG.discord, tok = String(b.token || '').trim(), uid = String(b.userId || '').trim();
+  if (b.clearToken) { D.token = ''; D.enabled = false; saveCfg(); discordStart(); emitAll('discord', discordView()); return; }
+  if (tok && !/^[A-Za-z0-9._-]{30,120}$/.test(tok)) throw new UserError(L('Invalid bot token format.', 'Ungültiges Token-Format.'));
+  if (uid && !/^\d{15,25}$/.test(uid)) throw new UserError(L('Invalid Discord user ID (digits only).', 'Ungültige Discord-Nutzer-ID (nur Ziffern).'));
+  const en = !!b.enabled;
+  if (en && !(tok || D.token) || en && !uid) throw new UserError(L('Token and user ID are required.', 'Token und Nutzer-ID werden benötigt.'));
+  if (tok) D.token = tok;
+  D.userId = uid; D.live = !!b.live; D.enabled = en;
+  saveCfg(); discordStart(); emitAll('discord', discordView());
+}
+
+/* ====================== Sicherheit & System (2FA, Login-Protokoll, Gesundheit, RAM-Grenze, Selbsttest) ======================
+ * Alles abschaltbar (cfg.security / cfg.ops). 2FA = TOTP (RFC 6238) rein lokal; das Update-Verfahren bleibt unberührt. */
+const OPS = { ramWarnAt: 0, test: null, lag: 0 };
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32enc = buf => { let bits = 0, v = 0, o = ''; for (const b of buf) { v = (v << 8) | b; bits += 8; while (bits >= 5) { o += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) o += B32[(v << (5 - bits)) & 31]; return o; };
+const b32dec = str => { let bits = 0, v = 0; const o = []; for (const ch of String(str).replace(/[\s=]/g, '').toUpperCase()) { const i = B32.indexOf(ch); if (i < 0) return null; v = (v << 5) | i; bits += 5; if (bits >= 8) { o.push((v >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(o); };
+const hotp = (key, ctr) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(ctr)); const h = crypto.createHmac('sha1', key).update(b).digest(); const o = h[19] & 15; return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0'); };
+let totpLast = 0, totpPending = null;
+function totpCheck(secret, code) {     // ±30 s Toleranz; ein Code gilt nur einmal (Replay-Schutz)
+  const key = secret && b32dec(secret); code = String(code || '').replace(/\s/g, '');
+  if (!key || !key.length || !/^\d{6}$/.test(code)) return false;
+  const c0 = Math.floor(Date.now() / 30000);
+  for (let d = -1; d <= 1; d++) { const c = c0 + d; if (c > totpLast && sameStr(hotp(key, c), code)) { totpLast = c; return true; } }
+  return false;
+}
+const LOGIN_FILE = path.join(DATA, 'logins.json');
+let LOGINS = [];
+try { const j = JSON.parse(fs.readFileSync(LOGIN_FILE, 'utf8')); if (Array.isArray(j)) LOGINS = j.slice(-50); } catch { /* neu */ }
+function logLogin(ip, ok, why) {
+  if (!GCFG.security.loginLog) return;
+  LOGINS.push({ t: Date.now(), ip: String(normalizeIp(ip)).slice(0, 64), ok: !!ok, why: why || '' });
+  if (LOGINS.length > 50) LOGINS.splice(0, LOGINS.length - 50);
+  try { const f = LOGIN_FILE + '.tmp'; fs.writeFileSync(f, JSON.stringify(LOGINS), { mode: 0o600 }); fs.renameSync(f, LOGIN_FILE); } catch { /* ignorieren */ }
+}
+function opsView() {
+  const O = GCFG.ops, R = O.ramLimit;
+  return { health: O.health, selfTest: O.selfTest, loginLog: GCFG.security.loginLog, ramLimit: { enabled: R.enabled, mb: R.mb, restart: R.restart }, totp: GCFG.security.totp.enabled, test: OPS.test };
+}
+function healthView() {
+  const m = process.memoryUsage();
+  return { rss: Math.round(m.rss / 1048576), heap: Math.round(m.heapUsed / 1048576), limit: GCFG.ops.ramLimit.enabled ? GCFG.ops.ramLimit.mb : 0, uptime: Math.round(process.uptime()), lag: OPS.lag, node: process.version,
+    accounts: [...INST.values()].map(i => ({ id: i.id, name: i.cfg.name || i.cfg.account.username || i.id, state: i.S.state })), test: OPS.test };
+}
+function opsConfig(b) {
+  const O = GCFG.ops, R = O.ramLimit, x = b && b.ramLimit || {};
+  if (typeof b.health === 'boolean') O.health = b.health;
+  if (typeof b.selfTest === 'boolean') O.selfTest = b.selfTest;
+  if (typeof b.loginLog === 'boolean') GCFG.security.loginLog = b.loginLog;
+  if (typeof x.enabled === 'boolean') R.enabled = x.enabled;
+  if (typeof x.restart === 'boolean') R.restart = x.restart;
+  if (x.mb !== undefined) R.mb = clampInt(x.mb, 160, 96, 2048);
+  saveCfg(); emitAll('ops', opsView());
+}
+{ let last = Date.now(); setInterval(() => { const n = Date.now(); OPS.lag = Math.max(0, n - last - 1000); last = n; }, 1000).unref(); }
+setInterval(() => {                    // weiche RAM-Grenze: ab 80 % kürzen, ab 95 % warnen, darüber sauber neu starten (nur nach 10 Min. Laufzeit)
+  const R = GCFG.ops.ramLimit;
+  if (!R.enabled) return;
+  const mb = process.memoryUsage().rss / 1048576, pct = mb / R.mb;
+  if (pct >= 0.8) for (const i of INST.values()) i.trimMem();
+  if (pct >= 0.95 && Date.now() - OPS.ramWarnAt > 600000) {
+    OPS.ramWarnAt = Date.now();
+    const m = L(`RAM ${Math.round(mb)} of ${R.mb} MB used.`, `RAM ${Math.round(mb)} von ${R.mb} MB belegt.`);
+    log('warn', m); discordSend('⚠ ' + m);
+  }
+  if (pct >= 1 && R.restart && process.uptime() > 600) { log('err', L('RAM limit exceeded – restarting.', 'RAM-Grenze überschritten – Neustart.')); restartSoon(); }
+}, 30000).unref();
+function selfTest() {
+  const probs = [];
+  if (!fs.existsSync(path.join(PUBLIC_DIR, 'index.html'))) probs.push('index.html');
+  try { if (typeof require('minecraft-protocol').createClient !== 'function') probs.push('minecraft-protocol'); } catch { probs.push('minecraft-protocol'); }
+  if (!INST.size) probs.push('accounts');
+  return new Promise(res => {
+    const rq = (SECURE ? https : http).get({ host: '127.0.0.1', port: cfg.web.port, path: '/session', rejectUnauthorized: false, timeout: 3000 }, r => { r.resume(); if (r.statusCode !== 401) probs.push('http ' + r.statusCode); res(probs); });
+    rq.on('error', () => { probs.push('http'); res(probs); });
+    rq.on('timeout', () => rq.destroy());
+  });
+}
+setTimeout(async () => {                // nach dem Start (v. a. nach einem Update): Funktionsprüfung; bei Fehler in der Probezeit automatischer Rückfall
+  if (!GCFG.ops.selfTest) return;
+  const p = await selfTest();
+  OPS.test = { at: Date.now(), ok: !p.length, problems: p };
+  if (p.length) {
+    log('err', L('Self-test failed: ', 'Selbsttest fehlgeschlagen: ') + p.join(', '));
+    if (RUN_FROM_UPDATE && !readCurrent().good) { try { rollback(); } catch { /* ignorieren */ } }
+  } else log('sys', L('Self-test passed.', 'Selbsttest bestanden.'));
+  emitAll('ops', opsView());
+}, 15000).unref();
+
 /* ====================== Updates (digital signiert) ======================
  * Programmversionen liegen in data/versions/<x.y.z>/ (schreibbar für den Dienst). Der Starter (launcher.js, gehört root)
  * führt sie NUR aus, wenn ihre Ed25519-Signatur gültig ist, und fällt bei Startproblemen automatisch zurück.
@@ -978,8 +2144,7 @@ function stagePackage(buf) {
 }
 
 function restartSoon() {
-  S.manualStop = true;
-  try { if (S.bot) S.bot.end(); } catch { /* ignorieren */ }
+  for (const i of INST.values()) { i.S.manualStop = true; try { if (i.S.bot) i.S.bot.end(); } catch { /* ignorieren */ } }
   setTimeout(() => process.exit(0), 1200);   // der Dienst (systemd) startet das Programm sofort neu
 }
 
@@ -1125,7 +2290,7 @@ function newSetupCode() {
 if (!cfg.web.passHash && raw.web && typeof raw.web.password === 'string' && raw.web.password) {
   cfg.web.passHash = hashPwSync(raw.web.password);
 }
-if (!fs.existsSync(CONFIG_FILE) || (raw.web && 'password' in raw.web)) saveCfg();
+if (!fs.existsSync(CONFIG_FILE) || (raw.web && 'password' in raw.web) || !Array.isArray(raw.accounts)) saveCfg();
 if (!cfg.web.passHash) newSetupCode();
 const sameStr = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
@@ -1168,19 +2333,26 @@ function readJson(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', c => { size += c.length; if (size > 65536) { reject(new UserError(t('reqBig'))); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}); } catch { reject(new UserError(t('badJson'))); } });
+    req.on('end', () => { try { const j = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}; resolve(j && typeof j === 'object' && !Array.isArray(j) ? j : {}); } catch { reject(new UserError(t('badJson'))); } });
     req.on('error', reject);
   });
 }
 const sameOrigin = req => { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch { return false; } };
 const clientToken = new WeakMap();
+const AUTH_API = new Set(['login', 'setup', 'password', 'totp/enable', 'totp/disable']), authBusy = new Set();
 
 async function doLogin(req, res, b, ip) {
   const wait = lockedFor(ip);
   if (wait) return json(res, { error: t('tooManyTries', { m: wait }) }, 429);
   const ok = typeof b.password === 'string' && b.password.length <= 200 && await checkPw(b.password, cfg.web.passHash);
-  if (!ok) { noteFail(ip); await failDelay(); return json(res, { error: t('pwWrong') }, 401); }
+  if (!ok) { noteFail(ip); logLogin(ip, false, 'password'); await failDelay(); return json(res, { error: t('pwWrong') }, 401); }
+  const T2 = GCFG.security.totp;
+  if (T2.enabled) {
+    if (!b.code) return json(res, { error: L('Enter the 6-digit code from your authenticator app.', 'Gib den 6-stelligen Code aus deiner Authenticator-App ein.'), need2fa: true }, 401);
+    if (!totpCheck(T2.secret, b.code)) { noteFail(ip); logLogin(ip, false, '2fa'); await failDelay(); return json(res, { error: L('Wrong code.', 'Falscher Code.'), need2fa: true }, 401); }
+  }
   attempts.delete(ip);
+  logLogin(ip, true);
   if (needsRehash(cfg.web.passHash)) { cfg.web.passHash = await hashPw(b.password); saveCfg(); }   // alte Hash-Parameter automatisch erneuern
   console.log(t('secLogin', { ip }));
   log('sys', t('loginLog', { ip }));
@@ -1230,7 +2402,7 @@ async function handler(req, res) {
         if (!tok) return reply(res, 401, t('authReq'));
         if (clients.size >= 8) return reply(res, 503, t('tooManyPages'));
         res.writeHead(200, secHeaders({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' }));
-        res.write(`retry: 3000\nevent: init\ndata: ${JSON.stringify({ logs, status: status(), config: publicConfig() })}\n\n`);
+        res.write(`retry: 3000\nevent: init\ndata: ${JSON.stringify(initPayload())}\n\n`);
         clients.add(res);
         clientToken.set(res, tok);
         req.on('close', () => clients.delete(res));
@@ -1242,6 +2414,11 @@ async function handler(req, res) {
     if (req.method === 'POST' && p.startsWith('/api/')) {
       if (req.headers['x-requested-with'] !== 'afk-panel' || !sameOrigin(req)) return reply(res, 403, t('forbidden'));
       const name = p.slice(5);
+      if (AUTH_API.has(name)) {   // eine Passwort-/Code-Prüfung pro IP gleichzeitig: sonst umgehen parallele Anfragen die 5er-Sperre
+        if (authBusy.has(ip) || authBusy.size >= 4) return json(res, { error: t('tooManyTries', { m: 1 }) }, 429);
+        authBusy.add(ip);
+      }
+      try {
       if (name === 'login' || name === 'setup') {
         const b0 = await readJson(req);
         return name === 'login' ? await doLogin(req, res, b0, ip) : await doSetup(req, res, b0, ip);
@@ -1252,19 +2429,8 @@ async function handler(req, res) {
       const b = await readJson(req);
       switch (name) {
         case 'update/apply': applyPending(String(b.sha || '')); return json(res, { ok: true });
-        case 'update/cancel': pending = null; break;
+        case 'update/cancel': pending = null; return json(res, { ok: true });
         case 'update/rollback': rollback(); return json(res, { ok: true });
-        case 'start':                      // Hauptschalter: verbinden + Auto-AFK an (und nach Neustart des Pi automatisch weiter)
-          if (!cfg.server.host || !cfg.account.username) throw new UserError(t('needServer'));
-          cfg.autoConnect = true; saveCfg();
-          if (!cfg.autoAfk) setAutoAfk(true);
-          log('sys', t('startLog'));
-          connect(); break;
-        case 'stop':                       // Hauptschalter: trennen, Auto-AFK aus, kein automatisches Neuverbinden (auch nicht nach Neustart des Pi)
-          cfg.autoConnect = false; saveCfg();
-          if (cfg.autoAfk) setAutoAfk(false);
-          log('sys', t('stopLog'));
-          disconnect(); break;
         case 'signout':
           sessions.delete(tok);
           return json(res, { ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
@@ -1280,26 +2446,65 @@ async function handler(req, res) {
           log('sys', t('pwChanged'));
           return json(res, { ok: true });
         }
-        case 'send': sendChat(b.text); break;
-        case 'connect': connect(); break;
-        case 'disconnect': disconnect(); break;
-        case 'afk': setAutoAfk(b.enabled); break;
-        case 'afk/run':
-          if (S.state !== 'online' || !cfg.autoAfk) throw new UserError(t('onlyOnline'));
-          S.afk.attempts = 0;
-          startSequence(t('rManual')); break;
-        case 'lang': setLang(b.lang); cfg.lang = LANGV; saveCfg(); emit('config', publicConfig()); pushStatus(); break;
-        case 'config': applyConfig(b); break;
-        case 'forgetms':
-          disconnect();
-          fs.rmSync(AUTH_DIR, { recursive: true, force: true });
-          fs.mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 });
-          log('sys', t('msForgot'));
-          break;
-        case 'clearlog': logs.length = 0; emit('init', { logs, status: status(), config: publicConfig() }); break;
-        default: return reply(res, 404, t('notFound'));
+        case 'lang':
+          setLang(b.lang); cfg.lang = LANGV; saveCfg();
+          for (const i of INST.values()) { i.emit('config', i.publicConfig()); i.pushStatus(); }
+          return json(res, { ok: true });
+        case 'account/add': {
+          if (cfg.accounts.length >= MAX_ACCOUNTS) throw new UserError(t('accMax', { n: MAX_ACCOUNTS }));
+          const nid = accId('', new Set(cfg.accounts.map(x => x.id)));
+          const nacc = merge(ACC_DEFAULTS, { id: nid, name: String(b.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) });
+          cfg.accounts.push(nacc); saveCfg();
+          INST.set(nid, createAccount(nacc));
+          INST.get(nid).log('sys', t('accAdded'));
+          emitAll('init', initPayload());
+          return json(res, { ok: true, acc: nid });
+        }
+        case 'account/remove': {
+          const inst = INST.get(String(b.acc || ''));
+          if (!inst) throw new UserError(t('notFound'));
+          if (INST.size <= 1) throw new UserError(t('accLast'));
+          inst.destroy(); INST.delete(inst.id);
+          cfg.accounts = cfg.accounts.filter(x => x.id !== inst.id); saveCfg();
+          try { wipeAuth(inst.authDir, inst.id === 'main'); if (inst.id !== 'main') fs.rmSync(inst.authDir, { recursive: true, force: true }); } catch { /* ignorieren */ }
+          fs.rmSync(path.join(DATA, `shards-${inst.id}.json`), { force: true });
+          fs.rmSync(path.join(DATA, `stats-${inst.id}.json`), { force: true });
+          emitAll('init', initPayload());
+          return json(res, { ok: true });
+        }
+        case 'discord': discordConfig(b); return json(res, { ok: true });
+        case 'ops': opsConfig(b); return json(res, { ok: true, ops: opsView() });
+        case 'health': if (!GCFG.ops.health) throw new UserError(L('Health page is off.', 'Gesundheitsseite ist aus.')); return json(res, { ok: true, health: healthView() });
+        case 'logins': return json(res, { ok: true, on: GCFG.security.loginLog, list: LOGINS.slice().reverse() });
+        case 'logins/clear': LOGINS = []; try { fs.rmSync(LOGIN_FILE, { force: true }); } catch { /* ignorieren */ } return json(res, { ok: true });
+        case 'stats': { const inst = getInst(b.acc); if (!inst) return reply(res, 404, t('notFound')); return json(res, { ok: true, stats: inst.statsView(clampInt(b.hours, 24, 1, 336)) }); }
+        case 'totp/setup':
+          if (GCFG.security.totp.enabled) throw new UserError(L('2FA is already on.', '2FA ist bereits aktiv.'));
+          totpPending = b32enc(crypto.randomBytes(20));
+          return json(res, { ok: true, secret: totpPending, uri: `otpauth://totp/StasisCore-AFK?secret=${totpPending}&issuer=StasisCore-AFK&algorithm=SHA1&digits=6&period=30` });
+        case 'totp/enable': {
+          const wait = lockedFor(ip); if (wait) throw new UserError(t('tooManyTries', { m: wait }));
+          if (!totpPending) throw new UserError(L('Start the setup first.', 'Starte zuerst die Einrichtung.'));
+          if (!totpCheck(totpPending, b.code)) { noteFail(ip); await failDelay(); throw new UserError(L('Wrong code.', 'Falscher Code.')); }
+          GCFG.security.totp = { enabled: true, secret: totpPending }; totpPending = null; saveCfg(); emitAll('ops', opsView());
+          log('sys', L('2FA enabled.', '2FA aktiviert.'));
+          return json(res, { ok: true });
+        }
+        case 'totp/disable': {
+          const wait = lockedFor(ip); if (wait) throw new UserError(t('tooManyTries', { m: wait }));
+          if (!GCFG.security.totp.enabled) throw new UserError(L('2FA is off.', '2FA ist aus.'));
+          if (!(typeof b.password === 'string' && await checkPw(b.password, cfg.web.passHash)) || !totpCheck(GCFG.security.totp.secret, b.code)) { noteFail(ip); await failDelay(); throw new UserError(L('Password or code wrong.', 'Passwort oder Code falsch.')); }
+          GCFG.security.totp = { enabled: false, secret: '' }; saveCfg(); emitAll('ops', opsView());
+          log('sys', L('2FA disabled.', '2FA deaktiviert.'));
+          return json(res, { ok: true });
+        }
+        default: {
+          const inst = getInst(b.acc);
+          if (!inst || !inst.api(name, b)) return reply(res, 404, t('notFound'));
+          return json(res, { ok: true, config: inst.publicConfig() });
+        }
       }
-      return json(res, { ok: true, config: publicConfig() });
+      } finally { if (AUTH_API.has(name)) authBusy.delete(ip); }
     }
     reply(res, 404, t('notFound'));
   } catch (e) {
@@ -1321,20 +2526,22 @@ setInterval(() => {
     const sess = sessions.get(clientToken.get(r));
     if (!sess || Date.now() - sess.created > SESS_MAX || Date.now() - sess.last > SESS_IDLE) { try { r.end(); } catch { /* ignorieren */ } clients.delete(r); }
   }
-  if (clients.size) emit('status', status());
+  if (clients.size) for (const i of INST.values()) i.emit('status', i.status());
 }, 2000);
 
 /* ====================== Start / Ende ====================== */
 process.on('uncaughtException', e => {
   log('err', t('unexpected', { e: e && e.stack || e }));
-  if (S.bot) hardEnd(S.bot, t('resetErr'));
+  for (const i of INST.values()) if (i.S.bot) i.hardEnd(i.S.bot, t('resetErr'));
 });
 process.on('unhandledRejection', e => log('err', t('unhandled', { e: e && e.message || e })));
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
-    S.manualStop = true;
-    try { if (S.bot) S.bot.end(); } catch { /* ignorieren */ }
+    for (const i of INST.values()) { i.S.manualStop = true; try { if (i.S.bot) i.S.bot.end(); } catch { /* ignorieren */ } }
     setTimeout(() => process.exit(0), 600);
   });
 }
-if (cfg.autoConnect && cfg.server.host) setTimeout(connect, 2000);
+for (const a of cfg.accounts) INST.set(a.id, createAccount(a));
+discordStart();
+let startN = 0;
+for (const i of INST.values()) if (i.cfg.autoConnect && i.cfg.server.host) setTimeout(() => i.connect(), 2000 + 4000 * startN++);   // gestaffelt: Server drosseln schnelle Verbindungen derselben IP
