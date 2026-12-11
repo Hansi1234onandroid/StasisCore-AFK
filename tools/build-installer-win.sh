@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/dist}"
 mkdir -p "$OUT"
-VER="$(node -p "require('$ROOT/package.json').version")"
+VER="$(cd "$ROOT" && node -p "require('./package.json').version")"
 STAMP="$(date +%Y%m%d-%H%M)"
 FILES=(src public package.json installer/windows/mkcert.js)
 [ -f "$ROOT/package-lock.json" ] && FILES+=(package-lock.json)
