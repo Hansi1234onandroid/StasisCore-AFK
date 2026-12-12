@@ -72,9 +72,9 @@ Language: the switch at the top right of the web interface changes between Engli
 
 ### Windows (experimental)
 
-Windows 10/11 (x64, arm64). Untested for recent versions; use at your own risk.
+Windows 10/11 (x64, arm64). Installer tested on Windows with v3.7.2; other setups untested. Use at your own risk.
 
-1. Download `stasiscore-afk-setup-windows-v….ps1` (if provided in the release).
+1. Download `stasiscore-afk-setup-windows-v….ps1` from the **Releases** page and compare `Get-FileHash` with `SHA256SUMS-windows.txt`.
 2. Open PowerShell in the folder with the file and run (add `de` for German):
 
 ```powershell
@@ -86,6 +86,7 @@ The installer asks for administrator rights (UAC), downloads its own copy of Nod
 Rollback (as administrator): `"C:\Program Files\StasisCore-AFK\stasiscore-afk-rollback.cmd"`. Uninstall (as administrator):
 
 ```powershell
+Stop-ScheduledTask -TaskName stasiscore-afk
 Unregister-ScheduledTask -TaskName stasiscore-afk -Confirm:$false
 Remove-NetFirewallRule -DisplayName stasiscore-afk
 Remove-Item "$env:ProgramFiles\StasisCore-AFK" -Recurse -Force
