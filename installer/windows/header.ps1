@@ -1,4 +1,4 @@
-﻿# =====================================================================
+# =====================================================================
 #  stasiscore-afk 3.7.0 - single-file installer for Windows 10/11 (x64, arm64)
 #  Usage:  powershell -ExecutionPolicy Bypass -File stasiscore-afk-setup.ps1 [de|en]
 #  Language: English by default; German with the argument "de" or STASISCORE_LANG=de.
@@ -35,14 +35,14 @@ Say (T '1/7  Checking file' '1/7  Datei pruefen')
 $lines = [IO.File]::ReadAllLines($PSCommandPath)
 $mark = [Array]::IndexOf($lines, '__ARCHIVE__')
 if ($mark -lt 0 -or $mark -ge $lines.Length - 1) { Fail (T 'ERROR: The file is incomplete or damaged.' 'FEHLER: Die Datei ist unvollstaendig oder beschaedigt.') }
-$b64 = $lines[($mark + 1)..($lines.Length - 1)] | Where-Object { $_ -ne '' }
+$b64 = $lines[($mark + 1)..($lines.Length - 1)] | Where-Object { $_ -ne '' -and $_ -ne '#>' }
 $act = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes((($b64 -join "`n") + "`n")))).Replace('-', '').ToLower()
 if ($act -ne $EXPECT_SHA) { Fail (T 'ERROR: The file is incomplete or damaged (e.g. when copying). Please transfer it again completely.' 'FEHLER: Die Datei ist unvollstaendig oder beschaedigt. Bitte erneut vollstaendig uebertragen.') }
 Write-Host (T 'File is complete and unchanged.' 'Datei ist vollstaendig und unveraendert.')
 
 # ---------------------------------------------------------------- 2
 Say (T '2/7  Providing Node.js (own copy, system is not changed)' '2/7  Node.js bereitstellen (eigene Kopie, System bleibt unveraendert)')
-function Node-Ok { (Test-Path $NODE) -and ([int](& $NODE -p 'process.versions.node.split(".")[0]') -ge 18) }
+function Node-Ok { (Test-Path $NODE) -and ([int](& $NODE -p 'parseInt(process.versions.node)') -ge 18) }
 if (-not (Node-Ok)) {
   $arch = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'x64' } 'ARM64' { 'arm64' } default { Fail "Unsupported architecture: $env:PROCESSOR_ARCHITECTURE" } }
   $base = 'https://nodejs.org/dist/latest-v20.x'
@@ -58,6 +58,7 @@ if (-not (Node-Ok)) {
     if (Test-Path $NODEDIR) { Remove-Item $NODEDIR -Recurse -Force }
     New-Item -ItemType Directory (Split-Path $NODEDIR) -Force | Out-Null
     Move-Item (Get-ChildItem "$t\x" | Select-Object -First 1).FullName $NODEDIR
+    icacls $NODEDIR /reset /T /C /Q | Out-Null
   } finally { Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue }
 }
 if (-not (Node-Ok)) { Fail (T 'ERROR: Node.js (version 18 or newer) could not be installed.' 'FEHLER: Node.js (Version 18 oder neuer) konnte nicht installiert werden.') }
@@ -183,7 +184,7 @@ if (-not $ok) { Write-Host (T 'ERROR: The dependencies cannot be loaded.' 'FEHLE
 
 $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$APP\run.ps1`"" -WorkingDirectory $APP
 $trg = New-ScheduledTaskTrigger -AtStartup
-$pri = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCAL SERVICE' -LogonType ServiceAccount
+$pri = New-ScheduledTaskPrincipal -UserId 'S-1-5-19' -LogonType ServiceAccount
 $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -Priority 6
 Register-ScheduledTask -TaskName $TASK -Action $act -Trigger $trg -Principal $pri -Settings $set -Force | Out-Null
@@ -214,4 +215,5 @@ Write-Host ('  ' + (T 'Forgot password?' 'Passwort vergessen?') + ' ' + (T 'Stop
 Write-Host ''
 if ($Elevated) { Read-Host (T 'Press Enter to close' 'Enter zum Schliessen') | Out-Null }
 exit 0
+<#
 __ARCHIVE__
