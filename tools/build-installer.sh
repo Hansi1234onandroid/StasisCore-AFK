@@ -8,7 +8,7 @@ OUT="${1:-$ROOT/dist}"
 mkdir -p "$OUT"
 VER="$(node -p "require('$ROOT/package.json').version")"
 STAMP="$(date +%Y%m%d-%H%M)"
-FILES=(src public package.json)
+FILES=(LICENSE src public package.json)
 [ -f "$ROOT/package-lock.json" ] && FILES+=(package-lock.json)
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 tar -C "$ROOT" --exclude='.DS_Store' -czf "$TMP/payload.tgz" "${FILES[@]}"

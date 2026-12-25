@@ -88,7 +88,7 @@ if [ -d "$APP/src" ]; then                                # vorherige Version f�
   for x in src public package.json package-lock.json node_modules; do [ -e "$APP/$x" ] && sudo mv "$APP/$x" "$APP/.prev/"; done
   HAD_PREV=1
 fi
-sudo cp -r "$TMP/src" "$TMP/public" "$TMP/package.json" "$APP/"
+sudo cp -r "$TMP/src" "$TMP/public" "$TMP/package.json" "$TMP/LICENSE" "$APP/"
 [ -f "$TMP/package-lock.json" ] && sudo cp "$TMP/package-lock.json" "$APP/" || true   # festgeschriebene Abhängigkeiten (falls mitgeliefert)
 sudo mkdir -p "$APP/data/tls" "$APP/data/auth"
 if ! sudo test -f "$APP/data/config.json"; then                 # Einstellungen früherer Installationen übernehmen

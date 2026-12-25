@@ -86,7 +86,7 @@ try {
     foreach ($x in $keep) { if (Test-Path "$APP\$x") { Move-Item "$APP\$x" "$APP\.prev\" } }
     $HAD_PREV = $true
   }
-  foreach ($x in 'src', 'public', 'package.json', 'package-lock.json') { if (Test-Path "$TMP\$x") { Copy-Item "$TMP\$x" $APP -Recurse -Force } }
+  foreach ($x in 'LICENSE', 'src', 'public', 'package.json', 'package-lock.json') { if (Test-Path "$TMP\$x") { Copy-Item "$TMP\$x" $APP -Recurse -Force } }
   New-Item -ItemType Directory "$APP\data\tls", "$APP\data\auth" -Force | Out-Null
   Remove-Item "$APP\data\versions", "$APP\data\current.json" -Recurse -Force -ErrorAction SilentlyContinue
   Copy-Item "$TMP\installer\windows\mkcert.js" "$APP\runtime\mkcert.js" -Force
