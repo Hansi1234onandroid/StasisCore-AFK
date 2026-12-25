@@ -8,10 +8,10 @@ Minecraft-AFK-Client mit Weboberfläche für Raspberry Pi, Linux und Windows.
 - Auto-AFK & auto-reconnect
 - Web interface / Weboberfläche (EN/DE)
 - Signed updates / Signierte Updates
-- Current release: Java Edition. Bedrock follows with 3.8.0.
-- Aktuelle Version: Java Edition. Bedrock folgt mit 3.8.0.
+- Current release: 3.8.0 with Java and Bedrock Edition.
+- Aktuelle Version: 3.8.0 mit Java und Bedrock Edition.
 
 Check the server rules on AFK clients. Not affiliated with Mojang or Microsoft.
 Beachte die Serverregeln zu AFK-Clients. Kein Mojang-/Microsoft-Produkt.
 
-[Releases](https://github.com/Hansi1234onandroid/StasisCore-AFK/releases) · [Security](SECURITY.md) · [MIT License](LICENSE)
+[Releases](https://github.com/Hansi1234onandroid/StasisCore-AFK/releases) · [Security](SECURITY.md) · [AGPL-3.0 License](LICENSE)
