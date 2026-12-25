@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 3.8.0
+
+- Bedrock support (NetherNet), needs Node 24+ (64-bit) and a Microsoft account
+- Windows installer: Node 24, correct LAN IP, certificate is kept on update
+- License changed from MIT to AGPL-3.0; releases up to 3.7.2 remain MIT
+
 ## 3.7.2
 
 - **Fix:** `TypeError: Cannot read properties of undefined (reading 'busy')` on start (`sell`/`click` were not initialized in the state object).

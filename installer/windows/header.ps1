@@ -1,5 +1,5 @@
 # =====================================================================
-#  stasiscore-afk 3.7.0 - single-file installer for Windows 10/11 (x64, arm64)
+#  stasiscore-afk 3.8.0 - single-file installer for Windows 10/11 (x64, arm64)
 #  Usage:  powershell -ExecutionPolicy Bypass -File stasiscore-afk-setup.ps1 [de|en]
 #  Language: English by default; German with the argument "de" or STASISCORE_LANG=de.
 #  Re-run for updates (also possible in the browser under "Updates"). Settings, password and login are kept.

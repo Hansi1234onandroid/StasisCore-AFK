@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  stasiscore-afk 3.7.0 – single-file installer for Raspberry Pi OS (Lite)
+#  stasiscore-afk 3.8.0 – single-file installer for Raspberry Pi OS (Lite)
 #  Usage:  bash stasiscore-afk-setup.sh [de|en]     (as a normal user, NOT with sudo in front)
 #  Language: English by default; German with the argument "de" or STASISCORE_LANG=de.
 #
