@@ -1006,7 +1006,11 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
   setState('connecting');
   const tHost = how.target ? how.target.host : server.host, tPort = how.target ? how.target.port : server.port;
   log('sys', t(how.transfer ? 'transferConn' : 'connTo', { h: tHost, p: tPort, u: account.username }));
-  if (cfg.edition === 'bedrock') return connectBedrock();
+    const low = s => String(s || '').toLowerCase();
+  if ([...INST.values()].some(i => i.cfg.edition !== cfg.edition && i.S.state !== 'offline' &&
+      low(i.cfg.account.username) === low(account.username) && low(i.cfg.server.host) === low(server.host))) {
+    log('warn', 'Java + Bedrock: same e-mail on the same server / gleiche E-Mail auf demselben Server. Kick possible / Rauswurf möglich.');
+  }if (cfg.edition === 'bedrock') return connectBedrock();
 
   const opts = {
     host: tHost,
