@@ -91,7 +91,7 @@ fi
 sudo cp -r "$TMP/src" "$TMP/public" "$TMP/package.json" "$APP/"
 [ -f "$TMP/package-lock.json" ] && sudo cp "$TMP/package-lock.json" "$APP/" || true   # festgeschriebene Abhängigkeiten (falls mitgeliefert)
 sudo mkdir -p "$APP/data/tls" "$APP/data/auth"
-if [ ! -f "$APP/data/config.json" ]; then                 # Einstellungen früherer Installationen übernehmen
+if ! sudo test -f "$APP/data/config.json"; then                 # Einstellungen früherer Installationen übernehmen
   for OLD in "$HOME/hugo-afk-lite/data" "$HOME/hugo-afk/data"; do
     if [ -f "$OLD/config.json" ]; then sudo cp -a "$OLD/." "$APP/data/"; echo "$(T "Settings taken over from $OLD." "Einstellungen aus $OLD übernommen.")"; break; fi
   done
@@ -102,7 +102,7 @@ sudo chmod 755 "$APP"
 
 # ---------------------------------------------------------------- 4
 say "$(T "4/7  Setting up encryption (HTTPS)" "4/7  Verschlüsselung (HTTPS) einrichten")"
-if [ ! -f "$APP/data/tls/cert.pem" ]; then
+if ! sudo test -f "$APP/data/tls/cert.pem"; then
   SAN="DNS:$(hostname),DNS:$(hostname).local,DNS:localhost,IP:127.0.0.1"
   for ip in $(hostname -I 2>/dev/null); do case "$ip" in *[!0-9.]*) ;; *) SAN="$SAN,IP:$ip";; esac; done
   sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
@@ -191,7 +191,7 @@ UNITEOF
 # Freien Port wählen: Ist der gewünschte Port (Standard 8080) von einem anderen Programm belegt, wird automatisch ein freier genommen
 port_free() { node -e "const s=require('net').createServer();s.on('error',()=>process.exit(1));s.listen($1,'0.0.0.0',()=>s.close(()=>process.exit(0)))" 2>/dev/null; }
 WANT=8080
-[ -f "$APP/data/config.json" ] && WANT=$(sudo node -p "Number((require('$APP/data/config.json').web||{}).port)||8080" 2>/dev/null || echo 8080)
+sudo test -f "$APP/data/config.json" && WANT=$(sudo node -p "Number((require('$APP/data/config.json').web||{}).port)||8080" 2>/dev/null || echo 8080)
 PORT=""
 for p in "$WANT" 8080 8443 8081 8888 9080 9443; do
   if port_free "$p"; then PORT=$p; break; fi
