@@ -2536,9 +2536,14 @@ function reply(res, code, body, type = 'text/plain; charset=utf-8', extra = {}) 
 const json = (res, data, code = 200, extra = {}) => reply(res, code, JSON.stringify(data), 'application/json', extra);
 function page(res, file, mode = '') {
   const nonce = crypto.randomBytes(16).toString('base64');
-  const html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8').replaceAll('__NONCE__', nonce).replaceAll('__MODE__', mode);
+  let html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8').replaceAll('__NONCE__', nonce).replaceAll('__MODE__', mode);
+  if (process.platform === 'win32') {
+    const cmd = `Get-Content '${SETUP_FILE.replaceAll('\\', '/')}' # (Admin)`;
+    html = html.replaceAll('sudo cat /opt/stasiscore-afk/data/setup-code.txt', () => cmd)
+      .replaceAll('Pi status', 'PC status').replaceAll('Pi-Status', 'PC-Status');
+  }
   reply(res, 200, html, 'text/html; charset=utf-8', {
-    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   });
 }
 function readJson(req) {
