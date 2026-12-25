@@ -42,10 +42,10 @@ Write-Host (T 'File is complete and unchanged.' 'Datei ist vollstaendig und unve
 
 # ---------------------------------------------------------------- 2
 Say (T '2/7  Providing Node.js (own copy, system is not changed)' '2/7  Node.js bereitstellen (eigene Kopie, System bleibt unveraendert)')
-function Node-Ok { (Test-Path $NODE) -and ([int](& $NODE -p 'parseInt(process.versions.node)') -ge 18) }
+function Node-Ok { (Test-Path $NODE) -and ([int](& $NODE -p 'parseInt(process.versions.node)') -ge 24) }
 if (-not (Node-Ok)) {
   $arch = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'x64' } 'ARM64' { 'arm64' } default { Fail "Unsupported architecture: $env:PROCESSOR_ARCHITECTURE" } }
-  $base = 'https://nodejs.org/dist/latest-v20.x'
+  $base = 'https://nodejs.org/dist/latest-v24.x'
   $t = Join-Path $env:TEMP ('sc-node-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $t | Out-Null
   try {
     Invoke-WebRequest "$base/SHASUMS256.txt" -OutFile "$t\SUMS" -UseBasicParsing
@@ -55,13 +55,17 @@ if (-not (Node-Ok)) {
     Invoke-WebRequest "$base/$file" -OutFile "$t\$file" -UseBasicParsing
     if ((Get-FileHash "$t\$file" -Algorithm SHA256).Hash.ToLower() -ne $sum.ToLower()) { Fail (T 'Checksum of the Node.js file does NOT match - aborting.' 'Pruefsumme der Node.js-Datei stimmt NICHT - Abbruch.') }
     Expand-Archive "$t\$file" -DestinationPath "$t\x" -Force
+    # Update: die laufende alte node.exe ist gesperrt - erst jetzt (Download geprueft) anhalten
+    Stop-ScheduledTask -TaskName $TASK -ErrorAction SilentlyContinue
+    Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $NODE } | Stop-Process -Force
+    Start-Sleep 2
     if (Test-Path $NODEDIR) { Remove-Item $NODEDIR -Recurse -Force }
     New-Item -ItemType Directory (Split-Path $NODEDIR) -Force | Out-Null
     Move-Item (Get-ChildItem "$t\x" | Select-Object -First 1).FullName $NODEDIR
     icacls $NODEDIR /reset /T /C /Q | Out-Null
   } finally { Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue }
 }
-if (-not (Node-Ok)) { Fail (T 'ERROR: Node.js (version 18 or newer) could not be installed.' 'FEHLER: Node.js (Version 18 oder neuer) konnte nicht installiert werden.') }
+if (-not (Node-Ok)) { Fail (T 'ERROR: Node.js (version 24 or newer) could not be installed.' 'FEHLER: Node.js (Version 24 oder neuer) konnte nicht installiert werden.') }
 $env:PATH = "$NODEDIR;$env:PATH"
 Write-Host ("Node.js " + (& $NODE -v) + (T ' ready.' ' bereit.'))
 
