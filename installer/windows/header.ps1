@@ -197,7 +197,8 @@ if (-not (Running-Ok)) { Failed }
 
 # ---------------------------------------------------------------- 7
 Say (T '7/7  Done' '7/7  Fertig')
-$IP = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '169.254.*' -and $_.IPAddress -ne '127.0.0.1' } | Select-Object -First 1).IPAddress
+$IDX = (Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up').ifIndex
+$IP = (Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $IDX -contains $_.InterfaceIndex } | Select-Object -First 1).IPv4Address.IPAddress
 $FP = & $NODE -e "console.log(new (require('crypto').X509Certificate)(require('fs').readFileSync(process.argv[1])).fingerprint256)" "$APP\data\tls\cert.pem"
 $CODE = if (Test-Path "$APP\data\setup-code.txt") { (Get-Content "$APP\data\setup-code.txt" -Raw).Trim() } else { '' }
 Write-Host ''
