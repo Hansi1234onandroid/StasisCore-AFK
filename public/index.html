@@ -56,6 +56,20 @@ h2{font-size:14px;margin:0;font-weight:650;letter-spacing:.01em;display:flex;ali
 .cmdh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 16px;border-top:1px solid var(--line);color:var(--mute);font-size:12.5px}
 .cmdh button{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
 .cmdh button:hover{color:var(--ink)}
+.mods h3{margin:16px 0 0;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);font-weight:700}
+.mods .sw{margin:0;border:0;border-bottom:1px solid var(--line);padding:11px 0}
+.mods .sw.off{opacity:.5}.mods .sw.off .tog{pointer-events:none}
+.gate{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));margin-top:14px}
+.gacc{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:3px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.gacc:hover,.gacc:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.gacc b{font-size:15px}.gacc small{color:var(--mute);font-size:12.5px}
+.gacc .tag{justify-self:start;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--mute)}
+.gacc .tag.br{color:var(--accent);border-color:var(--accent)}
+body.gating #main{display:none}
+.sugw{position:relative}
+#sug{position:absolute;left:12px;right:12px;bottom:4px;max-height:210px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);z-index:5;padding:4px}
+#sug button{display:block;width:100%;text-align:left;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);background:none;border:0;border-radius:6px;padding:5px 9px;cursor:pointer}
+#sug button[aria-selected=true],#sug button:hover{background:var(--soft)}
 .accbar{display:flex;gap:8px;align-items:center;margin-bottom:14px}
 .accbar select{flex:1;min-width:0;font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;box-shadow:var(--shadow)}
 .sw+.sw{margin-top:0;border-top:0}
@@ -160,9 +174,16 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
 </header>
 <div class="accbar" id="accbar">
   <select id="accSel" aria-label="Account" data-i18n-aria="acc.label"></select>
+  <button class="btn" id="bGate" type="button" title="Account overview" data-i18n-title="gate.btn" hidden>☰</button>
   <button class="btn" id="bAccAdd" type="button" title="Add account" data-i18n-title="acc.add.title">＋</button>
   <button class="btn" id="bAccDel" type="button" title="Remove account" data-i18n-title="acc.del.title">✕</button>
 </div>
+
+<section class="card" id="accGate" hidden>
+  <h2><span data-i18n="gate.title">Choose account</span></h2>
+  <p class="sub"><span data-i18n="gate.sub">Pick the account you want to look at. Java and Bedrock accounts are managed separately.</span></p>
+  <div class="gate" id="gateList"></div>
+</section>
 
 <div id="banner" class="notice" hidden></div>
 <div id="insecure" class="notice" hidden><b><span data-i18n="insecure.b">Not encrypted:</span></b> <span data-i18n="insecure.t">This page runs over HTTP, so your password could be read on your home network. Run the installer again to enable HTTPS.</span></div>
@@ -179,6 +200,7 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
   <div class="save"><button type="button" class="btn pri" id="wGo"><span data-i18n="w.go">Save &amp; connect</span></button></div>
 </section>
 
+<div id="main">
 <div class="grid">
   <div class="stack">
     <section class="card">
@@ -191,31 +213,6 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
       <div class="masterrow">
         <button class="btn pri big" id="bMaster" type="button"><span data-i18n="master.start">▶ Start</span></button>
         <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="master.tip">i</span>
-      </div>
-
-      <div class="row sw">
-        <div><b><span data-i18n="sw.title">Auto-AFK</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sw.tip">i</span></b><small id="swTxt"><span data-i18n="sw.init">Off</span></small></div>
-        <button class="tog" id="sw" role="switch" aria-checked="false" aria-label="Auto-AFK"><span></span></button>
-      </div>
-      <div class="row sw">
-        <div><b><span data-i18n="eat.title">Auto-Eat</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="eat.tip">i</span></b><small id="eatTxt"><span data-i18n="sw.init">Off</span></small></div>
-        <button class="tog" id="swEat" role="switch" aria-checked="false" aria-label="Auto-Eat"><span></span></button>
-      </div>
-      <div class="row sw">
-        <div><b><span data-i18n="sell.title">Auto-Sell</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sell.tip">i</span></b><small id="sellTxt"><span data-i18n="sw.init">Off</span></small></div>
-        <button class="tog" id="swSell" role="switch" aria-checked="false" aria-label="Auto-Sell"><span></span></button>
-      </div>
-      <div class="row sw">
-        <div><b><span data-i18n="inv.title">Inventory manager</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="inv.tip">i</span></b><small id="invTxt"><span data-i18n="sw.init">Off</span></small></div>
-        <button class="tog" id="swInv" role="switch" aria-checked="false" aria-label="Inventory manager"><span></span></button>
-      </div>
-      <div class="row sw">
-        <div><b><span data-i18n="click.title">Auto-Clicker</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="click.tip">i</span></b><small id="clickTxt"><span data-i18n="sw.init">Off</span></small></div>
-        <button class="tog" id="swClick" role="switch" aria-checked="false" aria-label="Auto-Clicker"><span></span></button>
-      </div>
-      <div class="row sw">
-        <div><b><span data-i18n="move.title">Jump / wiggle</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="move.tip">i</span></b><small id="moveTxt"><span data-i18n="sw.init">Off</span></small></div>
-        <button class="tog" id="swMove" role="switch" aria-checked="false" aria-label="Jump / wiggle"><span></span></button>
       </div>
 
       <div class="btns">
@@ -238,13 +235,48 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
       <dl class="mt10"><dt><span data-i18n="dt.food">Hunger</span></dt><dd id="fFood">–</dd></dl>
       <div class="meter food"><i id="foodBar"></i></div>
     </section>
+    <section class="card mods" id="modCard">
+      <div class="row"><h2><span data-i18n="mod.title">Modules</span></h2></div>
+    <h3 data-i18n="mod.core"></h3>
+      <div class="row sw">
+        <div><b><span data-i18n="sw.title">Auto-AFK</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sw.tip">i</span></b><small id="swTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="sw" role="switch" aria-checked="false" aria-label="Auto-AFK"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="move.title">Jump / wiggle</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="move.tip">i</span></b><small id="moveTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swMove" role="switch" aria-checked="false" aria-label="Jump / wiggle"><span></span></button>
+      </div>
+    <h3 data-i18n="mod.surv"></h3>
+      <div class="row sw">
+        <div><b><span data-i18n="eat.title">Auto-Eat</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="eat.tip">i</span></b><small id="eatTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swEat" role="switch" aria-checked="false" aria-label="Auto-Eat"><span></span></button>
+      </div>
+    <h3 data-i18n="mod.eco"></h3>
+      <div class="row sw">
+        <div><b><span data-i18n="sell.title">Auto-Sell</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sell.tip">i</span></b><small id="sellTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swSell" role="switch" aria-checked="false" aria-label="Auto-Sell"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="inv.title">Inventory manager</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="inv.tip">i</span></b><small id="invTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swInv" role="switch" aria-checked="false" aria-label="Inventory manager"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="click.title">Auto-Clicker</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="click.tip">i</span></b><small id="clickTxt"><span data-i18n="sw.init">Off</span></small></div>
+        <button class="tog" id="swClick" role="switch" aria-checked="false" aria-label="Auto-Clicker"><span></span></button>
+      </div>
+    <h3 data-i18n="mod.track"></h3>
+      <div class="row sw">
+        <div><b><span data-i18n="sh.title">Shard tracker</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sh.tip">i</span></b><small id="shTxt"></small></div>
+        <button class="tog" id="swSh" role="switch" aria-checked="false" aria-label="Shard tracker"><span></span></button>
+      </div>
+      <div class="row sw">
+        <div><b><span data-i18n="stc.title">History charts</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="stc.tip">i</span></b><small id="stcTxt"></small></div>
+        <button class="tog" id="swSt" role="switch" aria-checked="false" aria-label="History charts"><span></span></button>
+      </div>
+    </section>
     <section class="card" id="shCard">
       <div class="row"><h2><span data-i18n="sh.title">Shard tracker</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="sh.tip">i</span></h2>
         <button class="lnk" id="bShNow" type="button" data-i18n="sh.now">Measure now</button></div>
-      <div class="row sw">
-        <div><b data-i18n="sh.track">Tracking</b><small id="shTxt"></small></div>
-        <button class="tog" id="swSh" role="switch" aria-checked="false" aria-label="Shard tracker"><span></span></button>
-      </div>
       <div class="shv" id="shVal">–</div>
       <div class="sub" id="shRate">&nbsp;</div>
       <svg id="shChart" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="Shard history"></svg>
@@ -261,6 +293,7 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
     </div>
     <div id="log" data-f="all" role="log" aria-live="off"></div>
     <div class="cmdh" id="cmdHint"></div>
+    <div class="sugw"><div id="sug" role="listbox" hidden></div></div>
     <form id="f" autocomplete="off">
       <input id="msg" maxlength="256" placeholder="Message or /command …" data-i18n-ph="chat.ph" aria-label="Message or command" data-i18n-aria="chat.aria">
       <button class="btn pri" id="bs"><span data-i18n="chat.send">Send</span></button>
@@ -269,8 +302,7 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
 </div>
 
 <section class="card upd" id="stCard">
-  <div class="row"><h2><span data-i18n="stc.title">History charts</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="stc.tip">i</span></h2>
-    <button class="tog" id="swSt" role="switch" aria-checked="false" aria-label="History charts"><span></span></button></div>
+  <div class="row"><h2><span data-i18n="stc.title">History charts</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="stc.tip">i</span></h2></div>
   <div id="stBody" hidden>
     <div class="row2">
       <div class="sg" id="stSer" role="group" aria-label="Series"><button data-s="money" aria-pressed="true"><span data-i18n="stc.s.money">Money</span></button><button data-s="shards" aria-pressed="false"><span data-i18n="stc.s.shards">Shards</span></button><button data-s="hp" aria-pressed="false"><span data-i18n="stc.s.hp">Health</span></button><button data-s="food" aria-pressed="false"><span data-i18n="stc.s.food">Hunger</span></button></div>
@@ -389,6 +421,7 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
   </details>
 </section>
 
+</div>
 <footer>
   <a href="https://discord.gg/cjgpWxYDbe" target="_blank" rel="noopener noreferrer" aria-label="Join the Discord server" data-i18n-aria="discord.aria">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
@@ -492,6 +525,8 @@ const I18N = {
   "f.afk.lobbyCommand.ph": "e.g. /server smp",
   "f.reconnect.delaySec": "Reconnect pause (sec.)",
   "f.reconnect.delaySec.tip": "How long the client waits after a connection loss or server restart before trying again. This repeats until it works.",
+  "f.edition": "Edition",
+  "f.edition.tip": "Java or Bedrock. Bedrock: login, chat/commands and anti-AFK only; no proxy (UDP), no auto-eat/click/sell. Set the Bedrock version below (default 1.26.45) and port 19132.",
   "f.server.host": "Server address",
   "f.server.host.tip": "Address of the Minecraft server, e.g. play.example.com – without port.",
   "f.server.host.ph": "play.example.com",
@@ -689,6 +724,15 @@ const I18N = {
   "auth.plain": "not encrypted yet",
   "auth.none": "no login saved",
   "acc.label": "Account",
+  "gate.title": "Choose account",
+  "gate.sub": "Pick the account you want to look at. Java and Bedrock accounts are managed separately.",
+  "gate.btn": "Account overview",
+  "mod.title": "Modules",
+  "mod.core": "AFK",
+  "mod.surv": "Survival",
+  "mod.eco": "Economy",
+  "mod.track": "Tracking",
+  "mod.javaOnly": "Java only",
   "acc.default": "Account",
   "acc.add.title": "Add account",
   "acc.del.title": "Remove this account",
@@ -874,6 +918,8 @@ const I18N = {
   "f.afk.lobbyCommand.ph": "z. B. /server smp",
   "f.reconnect.delaySec": "Reconnect-Pause (Sek.)",
   "f.reconnect.delaySec.tip": "So lange wartet der Client nach einem Verbindungsabbruch oder Server-Restart, bevor er es erneut versucht. Das wiederholt sich, bis es klappt.",
+  "f.edition": "Edition",
+  "f.edition.tip": "Java oder Bedrock. Bedrock: nur Login, Chat/Befehle und Anti-AFK; kein Proxy (UDP), kein Auto-Eat/Klick/Verkauf. Bedrock-Version unten setzen (Standard 1.26.45), Port 19132.",
   "f.server.host": "Server-Adresse",
   "f.server.host.tip": "Adresse des Minecraft-Servers, z. B. play.beispiel.de – ohne Port.",
   "f.server.host.ph": "play.beispiel.de",
@@ -1071,6 +1117,15 @@ const I18N = {
   "auth.plain": "noch nicht verschlüsselt",
   "auth.none": "kein Login gespeichert",
   "acc.label": "Account",
+  "gate.title": "Account wählen",
+  "gate.sub": "Wähle den Account, den du ansehen willst. Java- und Bedrock-Accounts werden getrennt verwaltet.",
+  "gate.btn": "Account-Übersicht",
+  "mod.title": "Module",
+  "mod.core": "AFK",
+  "mod.surv": "Überleben",
+  "mod.eco": "Wirtschaft",
+  "mod.track": "Auswertung",
+  "mod.javaOnly": "Nur Java",
   "acc.default": "Account",
   "acc.add.title": "Account hinzufügen",
   "acc.del.title": "Diesen Account entfernen",
@@ -1254,6 +1309,11 @@ function render() {
   $('#swSell').setAttribute('aria-checked', !!st.autoSell); $('#sellTxt').textContent = t(!st.autoSell ? 'sw.off' : st.sell.busy ? 'sell.busy' : 'sw.on');
   $('#swEat').setAttribute('aria-checked', !!st.autoEat); $('#eatTxt').textContent = t(!st.autoEat ? 'sw.off' : st.eat.busy ? 'eat.busy' : st.eat.menu ? 'eat.menu' : 'sw.on');
   $('#sw').setAttribute('aria-checked', st.autoAfk); $('#swTxt').textContent = t(st.autoAfk ? 'sw.on' : 'sw.off');
+  const brk = !!(cfg && cfg.edition === 'bedrock');   // Bedrock: diese Module gibt es nicht
+  for (const [sw, tx] of [['swEat', 'eatTxt'], ['swSell', 'sellTxt'], ['swInv', 'invTxt'], ['swClick', 'clickTxt']]) {
+    $('#' + sw).closest('.sw').classList.toggle('off', brk); $('#' + sw).disabled = brk;
+    if (brk) $('#' + tx).textContent = t('mod.javaOnly');
+  }
   $('#bc').disabled = on || st.state === 'connecting';
   $('#bd').disabled = st.state === 'offline';
   $('#br').disabled = !on || !st.autoAfk || ['waiting', 'lobby'].includes(a.phase);
@@ -1324,11 +1384,27 @@ document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
 
 const es = new EventSource('/events');
 const accLabel = id => { const s = store[id]; return (s && (s.name || (s.cfg && s.cfg.account && s.cfg.account.username))) || t('acc.default'); };
+const edLabel = id => { const s = store[id]; return s && s.cfg && s.cfg.edition === 'bedrock' ? 'Bedrock' : 'Java'; };
+function showGate(on) {
+  document.body.classList.toggle('gating', on); $('#accGate').hidden = !on;
+  if (on) renderGate();
+}
+function renderGate() {
+  const g = $('#gateList'); g.textContent = '';
+  for (const id of order) {
+    const s = store[id], ed = edLabel(id), stt = (s.st && s.st.state) || 'offline';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'gacc';
+    const n = document.createElement('b'); n.textContent = accLabel(id);
+    const tag = document.createElement('span'); tag.className = 'tag' + (ed === 'Bedrock' ? ' br' : ''); tag.textContent = ed;
+    const d = document.createElement('small'); d.textContent = t('st.' + stt, { s: (s.st && s.st.reconnectIn) || 0 }) + ' · ' + ((s.st && s.st.server) || t('js.notSet'));
+    b.append(n, tag, d); b.onclick = () => { selectAcc(id); showGate(false); }; g.append(b);
+  }
+}
 function fillAccSel() {
   const sel = $('#accSel'); if (!sel || !cur) return;
   sel.textContent = '';
-  order.forEach(id => sel.add(new Option(accLabel(id), id)));
-  sel.value = cur; $('#bAccDel').disabled = order.length < 2;
+  order.forEach(id => sel.add(new Option(accLabel(id) + ' · ' + edLabel(id), id)));
+  sel.value = cur; $('#bAccDel').disabled = order.length < 2; $('#bGate').hidden = order.length < 2;
 }
 function selectAcc(id) {
   cur = id; const s = store[id];
@@ -1340,16 +1416,18 @@ es.addEventListener('init', e => {
   dcv = d.discord; renderDiscord(); ov = d.ops; renderOps(); loadLogins();
   order = d.order; store = {};
   for (const id of order) { const a = d.accs[id]; store[id] = { name: a.name, st: a.status, cfg: a.config, sh: a.shards, logs: a.logs.slice(-300) }; }
+  const first = !cur;
   selectAcc(store[keep] ? keep : order[0]);
+  if (first && order.length > 1) showGate(true); else if (order.length < 2) showGate(false); else if (!$('#accGate').hidden) renderGate();
   if (cfg.lang !== lang) api('lang', { lang }).catch(() => {});
 });
 es.addEventListener('discord', e => { dcv = JSON.parse(e.data); renderDiscord(); });
 es.addEventListener('ops', e => { ov = JSON.parse(e.data); renderOps(); });
 const onAcc = (name, fn) => es.addEventListener(name, e => { const m = JSON.parse(e.data), s = store[m.acc]; if (s) fn(s, m.data, m.acc === cur); });
 onAcc('log', (s, d, isCur) => { s.logs.push(d); if (s.logs.length > 300) s.logs.shift(); if (isCur) addLog(d); });
-onAcc('status', (s, d, isCur) => { s.st = d; if (isCur) { st = d; render(); } });
+onAcc('status', (s, d, isCur) => { s.st = d; if (isCur) { st = d; render(); } if (!$('#accGate').hidden) renderGate(); });
 onAcc('shards', (s, d, isCur) => { s.sh = d; if (isCur) { sh = d; renderShards(); } });
-onAcc('config', (s, d, isCur) => { s.cfg = d; s.name = d.name; fillAccSel(); if (isCur) { const was = !!(cfg && cfg.stats && cfg.stats.enabled); cfg = d; welcomeVis(); fill(); renderHint(); if (was !== !!(d.stats && d.stats.enabled)) loadStats(); } });
+onAcc('config', (s, d, isCur) => { s.cfg = d; s.name = d.name; fillAccSel(); if (!$('#accGate').hidden) renderGate(); if (isCur) { const was = !!(cfg && cfg.stats && cfg.stats.enabled); cfg = d; welcomeVis(); fill(); renderHint(); render(); if (was !== !!(d.stats && d.stats.enabled)) loadStats(); } });
 onAcc('clearlog', (s, d, isCur) => { s.logs = []; if (isCur) resetLog([]); });
 $('#bDcSave').onclick = async () => {
   try { await api('discord', { enabled: $('#dcOn').checked, token: $('#dcToken').value, userId: $('#dcUser').value.trim(), live: $('#dcLive').checked }); $('#dcToken').value = ''; toast(t('js.saved')); }
@@ -1357,6 +1435,7 @@ $('#bDcSave').onclick = async () => {
 };
 $('#bDcClear').onclick = () => { if (confirm(t('dc.clearq'))) act('discord', { clearToken: true }); };
 $('#accSel').onchange = e => selectAcc(e.target.value);
+$('#bGate').onclick = () => showGate(true);
 $('#bAccAdd').onclick = async () => {
   const n = prompt(t('acc.addq'), ''); if (n === null) return;
   try { const j = await api('account/add', { name: n }); if (store[j.acc]) selectAcc(j.acc); else wantSel = j.acc; } catch (x) { toast(x.message); }
@@ -1453,12 +1532,40 @@ $('#wGo').onclick = async () => {
   } catch (e) { toast(e.message); }
 };
 const hist = []; let hi = 0;
+let sugList = [], sugI = -1, sugT = null, sugSeq = 0;
+function sugHide() { sugSeq++; clearTimeout(sugT); sugList = []; sugI = -1; $('#sug').hidden = true; }
+function sugShow(list) {
+  sugList = list; sugI = -1; const u = $('#sug'); u.textContent = '';
+  if (!list.length) { u.hidden = true; return; }
+  list.forEach((c, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'option'); b.textContent = c; b.onmousedown = e => { e.preventDefault(); sugPick(k); }; u.append(b); });
+  u.hidden = false;
+}
+function sugMark() { [...$('#sug').children].forEach((b, k) => { b.setAttribute('aria-selected', k === sugI); if (k === sugI) b.scrollIntoView({ block: 'nearest' }); }); }
+function sugPick(k) { const i = $('#msg'); i.value = sugList[k]; i.focus(); sugAsk(); }
+function sugAsk() {   // wie Tab im Spiel: der Server (bzw. die Befehlsliste von Bedrock) liefert die Vorschläge
+  clearTimeout(sugT);
+  const v = $('#msg').value;
+  if (!v.startsWith('/') || !st || st.state !== 'online') return sugHide();
+  const seq = ++sugSeq;
+  sugT = setTimeout(async () => {
+    try { const j = await api('complete', { text: v }); if (seq === sugSeq && $('#msg').value === v) sugShow(j.list || []); }
+    catch { if (seq === sugSeq) { sugList = []; $('#sug').hidden = true; } }
+  }, 150);
+}
+$('#msg').oninput = sugAsk;
+$('#msg').onblur = () => setTimeout(sugHide, 150);
 $('#f').onsubmit = async e => {
-  e.preventDefault();
+  e.preventDefault(); sugHide();
   const i = $('#msg'), t = i.value.trim(); if (!t) return;
   try { await api('send', { text: t }); hist.push(t); hi = hist.length; i.value = ''; } catch (x) { toast(x.message); }
 };
 $('#msg').onkeydown = e => {
+  const open = !$('#sug').hidden && sugList.length > 0;
+  if (e.key === 'Tab' && e.target.value.startsWith('/')) { e.preventDefault(); if (open) sugPick(sugI >= 0 ? sugI : 0); else sugAsk(); return; }
+  if (open && e.key === 'Enter' && sugI >= 0) { e.preventDefault(); sugPick(sugI); return; }
+  if (open && e.key === 'ArrowDown') { sugI = (sugI + 1) % sugList.length; sugMark(); e.preventDefault(); return; }
+  if (open && e.key === 'ArrowUp') { sugI = (sugI <= 0 ? sugList.length : sugI) - 1; sugMark(); e.preventDefault(); return; }
+  if (open && e.key === 'Escape') { sugHide(); e.preventDefault(); return; }
   if (e.key === 'ArrowUp' && hi > 0) { e.target.value = hist[--hi]; e.preventDefault(); }
   if (e.key === 'ArrowDown' && hi < hist.length) { e.target.value = hist[++hi] || ''; e.preventDefault(); }
 };
@@ -1476,7 +1583,7 @@ async function loadStats() {
 }
 function drawStats() {
   const on = !!(cfg && cfg.stats && cfg.stats.enabled);
-  $('#swSt').setAttribute('aria-checked', on); $('#stBody').hidden = !on;
+  $('#swSt').setAttribute('aria-checked', on); $('#stcTxt').textContent = t(on ? 'sw.on' : 'sw.off'); $('#stBody').hidden = !on;
   if (!on) return;
   const svg = $('#stChart'), tipEl = $('#stTip'); svg.textContent = ''; tipEl.hidden = true;
   const W = Math.max(280, svg.clientWidth || 600), H = 230, m = { l: 48, r: 12, t: 12, b: 26 };
@@ -1579,6 +1686,7 @@ const F = [
   ["afk.joinDelaySec", "number", 1, 0],
   ["afk.lobbyCommand", "text", 1, 1],
   ["reconnect.delaySec", "number", 1, 0],
+  ["edition", "select:java,bedrock", 0, 0],
   ["server.host", "text", 0, 1],
   ["server.port", "number", 0, 0],
   ["server.version", "text", 0, 1],

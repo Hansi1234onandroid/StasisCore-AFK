@@ -1,6 +1,6 @@
 {
   "name": "stasiscore-afk",
-  "version": "3.7.2",
+  "version": "3.8.0",
   "private": true,
   "description": "Lightweight Minecraft Java client with web interface (auto-AFK) for the Raspberry Pi",
   "main": "src/index.js",
@@ -8,6 +8,7 @@
     "start": "node --max-old-space-size=160 src/index.js"
   },
   "dependencies": {
+    "bedrock-protocol": "^3.59.0",
     "minecraft-protocol": "^1.47.0"
   },
   "engines": {

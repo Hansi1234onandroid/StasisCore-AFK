@@ -105,8 +105,12 @@ function wipeAuth(dir, shallow) {                 // Dateien überschreiben, dan
   }, shallow);
 }
 const mc = require('minecraft-protocol');
+// Bedrock: erst beim ersten Bedrock-Account laden (kein RAM-Aufwand für reine Java-Setups). Direktimport + jsp-raknet:
+// der Paket-Einstieg lädt raknet-native (C++), das der Installer wegen --ignore-scripts nie baut.
+let BRLIB = null;
+const bedrockLib = () => BRLIB || (BRLIB = { Client: require('bedrock-protocol/src/client').Client, O: require('bedrock-protocol/src/options') });
 
-const VERSION = '3.7.0';
+const VERSION = '3.8.0';
 const ROOT = process.env.HUGO_ROOT || path.join(__dirname, '..');            // vom Starter (launcher.js) gesetzt
 const PUBLIC_DIR = process.env.HUGO_PUBLIC || path.join(ROOT, 'public');
 
@@ -440,6 +444,7 @@ const MAX_ACCOUNTS = 5;
 const ACC_DEFAULTS = {
   id: 'main',
   name: '',
+  edition: 'java',                      // java | bedrock
   proxy: { type: 'none', host: '', port: 1080, username: '', password: '' },   // type: none | socks5 | http
   server: { host: '', port: 25565, version: '' },
   account: { auth: 'microsoft', username: '' },
@@ -489,6 +494,13 @@ function merge(base, extra) {
   }
   return out;
 }
+function normEdition(n) {   // Bedrock: nur Login, Chat/Befehle, Anti-AFK; Java-Paketfunktionen aus, Proxy (TCP) nicht möglich (UDP)
+  n.edition = n.edition === 'bedrock' ? 'bedrock' : 'java';
+  if (n.edition !== 'bedrock') return;
+  if (n.server.port === 25565) n.server.port = 19132;
+  n.proxy.type = 'none';
+  for (const k of ['autoEat', 'autoClick', 'autoSell', 'invMgr']) n[k].enabled = false;
+}
 const clampNum = (v, d, min, max) => { v = Number(v); if (!Number.isFinite(v)) v = d; return Math.min(max, Math.max(min, v)); };
 const clampInt = (v, d, min, max) => Math.round(clampNum(v, d, min, max));
 
@@ -508,6 +520,7 @@ const accId = (v, used) => { v = String(v || '').toLowerCase(); if (/^[a-z0-9]{1
     const m = merge(ACC_DEFAULTS, isObj(a) ? a : {});
     m.id = accId(m.id, used); used.add(m.id);
     m.name = String(m.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+    normEdition(m);
     cfg.accounts.push(m);
   }
 }
@@ -914,6 +927,32 @@ function onText(text, isBar, isPlayer) {
   }
 }
 
+function onMsaCode(d) {
+    clearTimeout(S.timers.connect);
+    let url = 'https://www.microsoft.com/link';
+    try {
+      const u = new URL(String(d.verification_uri));
+      if (u.protocol === 'https:' && /(^|\.)(microsoft\.com|live\.com|microsoftonline\.com|aka\.ms)$/.test(u.hostname)) url = u.href; else log('warn', t('msaBadUrl'));
+    } catch { log('warn', t('msaBadUrl')); }
+    const code = /^[A-Za-z0-9]{4,16}$/.test(String(d.user_code)) ? String(d.user_code) : '';
+    if (!code) return log('err', t('msaBadUrl'));
+    S.msa = { code, url };
+    log('warn', t('msaNeeded', { u: url, c: code }), true);   // quiet: der Code landet nicht im System-Journal
+    pushStatus();
+}
+
+function authDone(c) {
+  if (S.bot !== c || S.state !== 'connecting') return;
+  S.msa = null;
+  hardenAuth(authDir);
+  if (authStat.reads + authStat.writes > 0) { try { sealAuthAll(); } catch (e) { log('warn', String(e && e.message).slice(0, 80)); } authEncAt = 0; }   // erst wenn die Bibliothek nachweislich über die Schutzschicht läuft
+  clearTimeout(S.timers.connect);
+  S.timers.connect = setTimeout(() => {
+    if (S.bot === c && S.state === 'connecting') hardEnd(c, t('connTimeout'));
+  }, 60000);
+  pushStatus();
+}
+
 function connect(how = {}) {   // how.transfer/target/version: Folgen einer Server-Weiterleitung
   if (S.bot) return;
   clearTimeout(S.timers.reconnect);
@@ -932,6 +971,7 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
   setState('connecting');
   const tHost = how.target ? how.target.host : server.host, tPort = how.target ? how.target.port : server.port;
   log('sys', t(how.transfer ? 'transferConn' : 'connTo', { h: tHost, p: tPort, u: account.username }));
+  if (cfg.edition === 'bedrock') return connectBedrock();
 
   const opts = {
     host: tHost,
@@ -941,19 +981,7 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     profilesFolder: authDir,          // Microsoft-Token wird hier gespeichert → kein erneutes Anmelden
     hideErrors: true,
     checkTimeoutInterval: 60 * 1000,
-    onMsaCode: d => {
-      clearTimeout(S.timers.connect);
-      let url = 'https://www.microsoft.com/link';
-      try {
-        const u = new URL(String(d.verification_uri));
-        if (u.protocol === 'https:' && /(^|\.)(microsoft\.com|live\.com|microsoftonline\.com|aka\.ms)$/.test(u.hostname)) url = u.href; else log('warn', t('msaBadUrl'));
-      } catch { log('warn', t('msaBadUrl')); }
-      const code = /^[A-Za-z0-9]{4,16}$/.test(String(d.user_code)) ? String(d.user_code) : '';
-      if (!code) return log('err', t('msaBadUrl'));
-      S.msa = { code, url };
-      log('warn', t('msaNeeded', { u: url, c: code }), true);   // quiet: der Code landet nicht im System-Journal
-      pushStatus();
-    }
+    onMsaCode
   };
   if (how.version) opts.version = how.version;
   else if (server.version) opts.version = server.version;
@@ -1048,6 +1076,7 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     if (meta.name === 'login') setTimeout(() => applyView(c), 700);   // nach den eigenen Einstellungen der Bibliothek
     shardPacket(meta.name, d);
     switch (meta.name) {
+      case 'tab_complete': case 'command_suggestions': return gotComplete(d);
       case 'login': return enterWorld(c, d, 'login');
       case 'respawn': return enterWorld(c, d, 'respawn');
       case 'update_health': S.health = d.health; S.food = d.food; healthWatch(d.health); return pushStatus();
@@ -1073,19 +1102,8 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
     alertDc('kick', L('Kicked: ', 'Gekickt: ') + txt);
   };
   // Microsoft-Anmeldung fertig -> Hinweis ausblenden und Timeout für den eigentlichen Verbindungsaufbau neu starten
-  const authDone = () => {
-    if (S.bot !== c || S.state !== 'connecting') return;
-    S.msa = null;
-    hardenAuth(authDir);
-    if (authStat.reads + authStat.writes > 0) { try { sealAuthAll(); } catch (e) { log('warn', String(e && e.message).slice(0, 80)); } authEncAt = 0; }   // erst wenn die Bibliothek nachweislich über die Schutzschicht läuft
-    clearTimeout(S.timers.connect);
-    S.timers.connect = setTimeout(() => {
-      if (S.bot === c && S.state === 'connecting') hardEnd(c, t('connTimeout'));
-    }, 60000);
-    pushStatus();
-  };
-  c.once('session', authDone);
-  c.once('connect', authDone);
+  c.once('session', () => authDone(c));
+  c.once('connect', () => authDone(c));
   c.on('kick_disconnect', onKick);
   c.on('disconnect', onKick);
   c.on('error', e => {
@@ -1116,6 +1134,121 @@ function connect(how = {}) {   // how.transfer/target/version: Folgen einer Serv
   });
 }
 
+/* ====================== Bedrock-Adapter ======================
+ * Gleicher Vertrag wie der Java-Client in S.bot: chat(text), end(), username, version (+ edition). Nur Login, Text/Befehle,
+ * Position/Leben und ein Anti-AFK-Schlag; Welt-/Chunk-/Entity-Pakete werden nie ausgewertet (Sichtweite fest klein). */
+function brChat(c, text) {
+  const rc = c.raw;
+  if (text.startsWith('/')) return rc.queue('command_request', { command: text, origin: { type: 'player', uuid: '00000000-0000-0000-0000-000000000000', request_id: '', player_entity_id: 0n }, internal: false, version: 'latest' });
+  rc.queue('text', { type: 'chat', needs_translation: false, source_name: c.username, xuid: '', platform_chat_id: '', filtered_message: '', message: text });
+}
+async function brMove(c) {   // Armschwung als Aktivität (best effort; reale Bewegungseingabe wird bewusst nicht simuliert)
+  c.raw.queue('animate', { action_id: 'swing_arm', runtime_entity_id: c.rid, data: 0, has_swing_source: false });
+}
+function connectBedrock() {
+  const { server, account } = cfg;
+  let B;
+  try { B = bedrockLib(); } catch (e) {
+    S.manualStop = true;
+    log('err', L('Bedrock library missing – run the installer again.', 'Bedrock-Bibliothek fehlt – Installer erneut ausführen.') + ' ' + String(e && e.message).slice(0, 80));
+    return setState('offline');
+  }
+  const ver = server.version || B.O.CURRENT_VERSION;
+  if (!B.O.Versions[ver]) {
+    S.manualStop = true;
+    log('err', L(`Bedrock version ${ver} not supported.`, `Bedrock-Version ${ver} nicht unterstützt.`));
+    return setState('offline');
+  }
+  if (!server.version) log('warn', L(`No version set – using ${ver} (no auto-detect on the Pi).`, `Keine Version gesetzt – verwende ${ver} (keine Erkennung auf dem Pi).`));
+  let rc;
+  try {
+    rc = new B.Client({ host: server.host, port: server.port, followPort: false, username: account.username, offline: account.auth === 'offline',
+      profilesFolder: authDir, onMsaCode, version: ver, raknetBackend: 'jsp-raknet', useRaknetWorkers: true, skipPing: true, connectTimeout: 20000, delayedInit: true });
+  } catch (e) {
+    log('err', t('startFail', { m: e.message })); S.endInfo += ' ' + e.message;
+    setState('offline'); return scheduleReconnect();
+  }
+  let lastRx = Date.now(), done = false;
+  const c = { edition: 'bedrock', raw: rc, rid: null, username: account.username, version: ver,
+    chat: text => brChat(c, text),
+    write() { throw new Error('java-only'); },
+    end() { try { rc.disconnect('Client leaving'); } catch { try { rc.close(); } catch { /* ignorieren */ } } } };
+  S.bot = c;
+  S.timers.connect = setTimeout(() => { if (S.bot === c && S.state === 'connecting') hardEnd(c, t('connTimeout')); }, 60000);
+  const wd = setInterval(() => {   // Wächter: Worker/Verbindung still gestorben => beenden und neu verbinden
+    if (S.bot !== c) return clearInterval(wd);
+    if (S.state === 'online' && Date.now() - lastRx > 90000) hardEnd(c, t('connTimeout'));
+  }, 15000);
+  const br = fn => (...a) => { if (S.bot !== c) return; try { fn(...a); } catch (e) { log('warn', t('pktErr', { n: 'bedrock', m: String(e && e.message).slice(0, 100) })); } };
+  const mine = id => c.rid !== null && id !== undefined && BigInt(id) === BigInt(c.rid);
+  const finish = why => {
+    if (done) return; done = true; clearInterval(wd);
+    try { rc.removeAllListeners(); rc.on('error', () => {}); rc.close(); } catch { /* ignorieren */ }
+    if (S.bot !== c) return;
+    S.endInfo += ' ' + (why || '');
+    log('warn', t('ended', { r: why || t('unknown') }));
+    endCleanup(); scheduleReconnect();
+  };
+  rc.once('session', br(() => authDone(c)));
+  rc.on('packet', () => { lastRx = Date.now(); });
+  rc.on('connect_allowed', br(() => {   // Handshake wie bedrock-protocol/createClient (dort nicht einzeln nutzbar)
+    rc.connect();
+    rc.on('network_stack_latency', br(p => { if (p.needs_response) rc.queue('network_stack_latency', { timestamp: p.timestamp, needs_response: false }); }));
+    rc.once('resource_packs_info', br(() => {
+      const ack = br(() => rc.write('resource_pack_client_response', { response_status: 'completed', response_status_name: 'resourcepackstackfinished', resourcepackids: [] }));
+      ack(); rc.once('resource_pack_stack', ack);
+      rc.queue('client_cache_status', { enabled: false });
+      setTimeout(br(() => rc.queue('request_chunk_radius', { chunk_radius: Math.min(cfg.viewDistance, 4) })), 500);   // kleine Sichtweite = wenig Last
+    }));
+    if (rc.versionLessThanOrEqualTo('1.20.80')) {   // Tick-Sync-Keepalive nur für alte Protokolle
+      let tick = 0n;
+      rc.queue('tick_sync', { request_time: BigInt(Date.now()), response_time: 0n });
+      rc.once('spawn', br(() => {
+        const k = setInterval(() => { if (S.bot !== c) return clearInterval(k); try { rc.queue('tick_sync', { request_time: tick, response_time: 0n }); tick += 10n; } catch { /* ignorieren */ } }, 500);
+        rc.on('tick_sync', br(p => { tick = p.response_time; }));
+      }));
+    }
+  }));
+  rc.on('start_game', br(p => {
+    c.rid = p.runtime_entity_id;
+    const q = p.player_position;
+    if (q) S.pos = { x: q.x, y: q.y, z: q.z };
+    S.dim = String(p.dimension);
+  }));
+  rc.on('spawn', br(() => { const keep = S.pos; enterWorld(c, { dimension: S.dim }, 'login'); if (!S.pos) S.pos = keep; pushStatus(); }));
+  rc.on('available_commands', br(p => { c.cmds = (p.command_data || []).map(x => String(x.name || '')).filter(Boolean).slice(0, 2000); }));
+  rc.on('change_dimension', br(p => { S.dim = String(p.dimension); if (p.position) S.pos = { x: p.position.x, y: p.position.y, z: p.position.z }; pushStatus(); }));
+  rc.on('move_player', br(p => { if (mine(p.runtime_id) && p.position) { S.pos = { x: p.position.x, y: p.position.y, z: p.position.z }; pushStatus(); } }));
+  rc.on('update_attributes', br(p => {
+    if (!mine(p.runtime_entity_id)) return;
+    for (const a of p.attributes || []) {
+      if (a.name === 'minecraft:health') { S.health = a.current; healthWatch(a.current); }
+      else if (a.name === 'minecraft:player.hunger') S.food = a.current;
+    }
+    pushStatus();
+  }));
+  rc.on('text', br(p => {
+    const k = String(p.type), body = String(p.message || '') + (Array.isArray(p.parameters) && p.parameters.length ? ' ' + p.parameters.join(' ') : '');
+    if (['popup', 'tip', 'jukebox_popup'].includes(k)) return onText(body, true, false);
+    const who = ['chat', 'whisper', 'announcement'].includes(k) && p.source_name;
+    onText(who ? `<${p.source_name}> ${p.message}` : body, false, !!who);
+  }));
+  rc.on('disconnect', br(p => {
+    const txt = clip(clean(String((p && (p.message || p.reason)) || '')));
+    S.lastKick = txt; S.endInfo = (S.endInfo + ' ' + txt).slice(-2000);
+    log('err', t('kicked', { t: txt }));
+    alertDc('kick', L('Kicked: ', 'Gekickt: ') + txt);
+  }));
+  rc.on('error', br(e => {
+    S.endInfo += ' ' + (e && e.message);
+    log('err', t('errLog', { m: e && e.message }));
+    if (S.state === 'connecting' && S.msa) { S.manualStop = true; log('warn', t('msaStop')); }
+    setTimeout(() => finish(String(e && e.message)), 2000);
+  }));
+  rc.on('close', () => finish('closed'));
+  rc.init();
+}
+
 function disconnect() {
   S.manualStop = true;
   S.transferTo = null;
@@ -1139,6 +1272,39 @@ function sendChat(text) {
   sendChat.last = now;
   log('out', text);
   sendRaw(c, text);
+}
+
+/* Tab-Vervollständigung wie im Spiel: Java = tab_complete-Paket des Servers, Bedrock = Befehlsliste (available_commands) */
+const CMPL = { id: 0, pend: null, last: 0 };
+const cmplClean = x => String(x).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 256);
+function complete(text) {
+  const c = S.bot;
+  text = String(text || '').replace(/[\r\n]+/g, ' ').slice(0, 256);
+  if (!c || S.state !== 'online' || !text.startsWith('/')) return Promise.resolve([]);
+  if (c.edition === 'bedrock') {
+    const head = text.slice(1).toLowerCase();
+    if (/\s/.test(head)) return Promise.resolve([]);
+    return Promise.resolve((c.cmds || []).filter(n => n.toLowerCase().startsWith(head)).sort().slice(0, 40).map(n => '/' + n));
+  }
+  const now = Date.now();
+  if (now - CMPL.last < 80) return Promise.resolve([]);
+  CMPL.last = now;
+  if (CMPL.pend) CMPL.pend.done([]);
+  return new Promise(resolve => {
+    const id = CMPL.id = (CMPL.id + 1) % 1000000;
+    const p = CMPL.pend = { id, text, done: l => { clearTimeout(p.tm); if (CMPL.pend === p) CMPL.pend = null; resolve(l); } };
+    p.tm = setTimeout(() => p.done([]), 1500);
+    const shapes = c.protocolVersion >= 393 ? [{ transactionId: id, text }] : [{ text, assumeCommand: false, lookedAtBlock: undefined }, { text, block: undefined }, { text }];
+    for (const sh of shapes) { try { return c.write('tab_complete', sh); } catch { /* nächste Form */ } }
+    p.done([]);
+  });
+}
+function gotComplete(d) {
+  const p = CMPL.pend; if (!p || !d) return;
+  if (d.transactionId !== undefined && Number(d.transactionId) !== p.id) return;
+  const m = (Array.isArray(d.matches) ? d.matches : []).slice(0, 40).map(x => typeof x === 'string' ? x : x && x.match).filter(x => typeof x === 'string' && x);
+  const base = d.start !== undefined && d.length !== undefined ? p.text.slice(0, Number(d.start)) : p.text.slice(0, p.text.search(/\S*$/));
+  p.done([...new Set(m.map(x => cmplClean(base + x)))]);
 }
 
 /* ====================== Auto-AFK ======================
@@ -1371,7 +1537,7 @@ timersAll.push(setInterval(clickTick, 100).unref());
  * Sendet die Client-Einstellungen mit der gewünschten Sichtweite. Der Server lädt höchstens so viele Chunks, wie sein eigener Wert erlaubt.
  * Die Simulationsdistanz (was Farmen wirklich tickt) legt allein der Server fest. */
 function applyView(c) {
-  if (!c || S.bot !== c || S.state !== 'online') return;
+  if (!c || c.edition === 'bedrock' || S.bot !== c || S.state !== 'online') return;
   const n = cfg.viewDistance;
   const f = { locale: 'en_US', viewDistance: n, chatFlags: 0, chatColors: true, skinParts: 0x7f, displayedSkinParts: 0x7f, mainHand: 1,
     enableTextFiltering: false, enableServerListing: true, particleStatus: 0 };
@@ -1531,7 +1697,7 @@ function moveTick() {
   const ph = S.afk.phase;
   if (cfg.autoAfk && (['waiting', 'lobby', 'entering'].includes(ph) || (ph === 'active' && !M.duringAfk))) { m.nextAt = next(); return; }
   m.nextAt = next();
-  doMove(c).catch(x => log('warn', t('moveFail', { e: String(x && x.message).slice(0, 80) })));
+  (c.edition === 'bedrock' ? brMove(c) : doMove(c)).catch(x => log('warn', t('moveFail', { e: String(x && x.message).slice(0, 80) })));
 }
 timersAll.push(setInterval(moveTick, 1000).unref());
 
@@ -1692,6 +1858,7 @@ function applyConfig(b) {
   n.server.port = clampInt(n.server.port, 25565, 1, 65535);
   n.server.version = String(n.server.version || '').trim();
   if (n.server.version && !/^(\d{1,2}(\.\d{1,3}){1,2}|\d{2}w\d{2}[a-z])$/.test(n.server.version)) throw new UserError(t('badVersion'));
+  normEdition(n);
   n.account.auth = n.account.auth === 'offline' ? 'offline' : 'microsoft';
   n.account.username = String(n.account.username).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
   n.autoConnect = !!n.autoConnect;
@@ -1821,7 +1988,7 @@ function destroy() {
   for (const x of timersAll) clearInterval(x);
   clearTimeout(pushTimer);
 }
-return { id, cfg, logs, S, log, emit, pushStatus, status, publicConfig, shardsView, statsView, trimMem, connect, disconnect, hardEnd, destroy, api, authDir };
+return { id, cfg, logs, S, log, emit, pushStatus, status, publicConfig, shardsView, statsView, trimMem, connect, disconnect, hardEnd, destroy, api, complete, authDir };
 }
 
 /* ====================== Discord-Bridge (private Nachricht) ======================
@@ -2477,6 +2644,7 @@ async function handler(req, res) {
         case 'health': if (!GCFG.ops.health) throw new UserError(L('Health page is off.', 'Gesundheitsseite ist aus.')); return json(res, { ok: true, health: healthView() });
         case 'logins': return json(res, { ok: true, on: GCFG.security.loginLog, list: LOGINS.slice().reverse() });
         case 'logins/clear': LOGINS = []; try { fs.rmSync(LOGIN_FILE, { force: true }); } catch { /* ignorieren */ } return json(res, { ok: true });
+        case 'complete': { const inst = getInst(b.acc); if (!inst) return reply(res, 404, t('notFound')); return json(res, { ok: true, list: await inst.complete(b.text) }); }
         case 'stats': { const inst = getInst(b.acc); if (!inst) return reply(res, 404, t('notFound')); return json(res, { ok: true, stats: inst.statsView(clampInt(b.hours, 24, 1, 336)) }); }
         case 'totp/setup':
           if (GCFG.security.totp.enabled) throw new UserError(L('2FA is already on.', '2FA ist bereits aktiv.'));
