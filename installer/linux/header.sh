@@ -22,7 +22,9 @@ SVC=stasiscoreafk
 UNIT=/etc/systemd/system/stasiscore-afk.service
 EXPECT_SHA="__SHA__"
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
-need_node() { command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ]; }
+# Bedrock braucht Node 24 (nur 64-Bit); 32-Bit läuft nur mit Java (ab Node 18)
+case "$(uname -m)" in aarch64|x86_64) NODE_WANT=24; NODE_LINE=v24.x;; *) NODE_WANT=18; NODE_LINE=v20.x;; esac
+need_node() { command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge "${1:-$NODE_WANT}" ]; }
 
 echo "$(T "Installing stasiscore-afk. You will be asked for your 'sudo' password in a moment (your Pi user password)." "stasiscore-afk wird installiert. Gleich wird dein Passwort für 'sudo' abgefragt (dein Pi-Benutzer-Passwort).")"
 sudo -v
@@ -42,7 +44,7 @@ install_node_tarball() {   # Rückfall, falls das Paket aus dem Pi-OS-Archiv zu 
   local A T BASE FILE
   case "$(uname -m)" in armv7l) A=armv7l;; aarch64) A=arm64;; x86_64) A=x64;; *) echo "$(T "Unsupported architecture: $(uname -m)" "Nicht unterstützte Architektur: $(uname -m)")"; return 1;; esac
   sudo apt-get install -y curl ca-certificates xz-utils
-  T=$(mktemp -d); BASE=https://nodejs.org/dist/latest-v20.x
+  T=$(mktemp -d); BASE=https://nodejs.org/dist/latest-$NODE_LINE
   curl -fsSL "$BASE/SHASUMS256.txt" -o "$T/SUMS"
   FILE=$(grep -oE "node-v[0-9.]+-linux-$A\.tar\.xz" "$T/SUMS" | head -1)
   [ -n "$FILE" ] || { echo "$(T "No matching Node.js archive found." "Kein passendes Node.js-Archiv gefunden.")"; return 1; }
@@ -56,9 +58,10 @@ install_node_tarball() {   # Rückfall, falls das Paket aus dem Pi-OS-Archiv zu 
 if ! need_node; then
   sudo apt-get update -y
   sudo apt-get install -y nodejs npm || true            # bevorzugt aus den signierten Raspberry-Pi-OS-Quellen
-  need_node || install_node_tarball
+  need_node || install_node_tarball || true
+  hash -r
 fi
-need_node || { echo "$(T "ERROR: Node.js (version 18 or newer) could not be installed." "FEHLER: Node.js (Version 18 oder neuer) konnte nicht installiert werden.")"; exit 1; }
+need_node 18 || { echo "$(T "ERROR: Node.js (version 18 or newer) could not be installed." "FEHLER: Node.js (Version 18 oder neuer) konnte nicht installiert werden.")"; exit 1; }
 command -v npm >/dev/null 2>&1 || sudo apt-get install -y npm
 command -v openssl >/dev/null 2>&1 || sudo apt-get install -y openssl
 echo "$(T "Node.js $(node -v) ready." "Node.js $(node -v) bereit.")"

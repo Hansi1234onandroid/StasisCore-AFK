@@ -105,10 +105,45 @@ function wipeAuth(dir, shallow) {                 // Dateien überschreiben, dan
   }, shallow);
 }
 const mc = require('minecraft-protocol');
-// Bedrock: erst beim ersten Bedrock-Account laden (kein RAM-Aufwand für reine Java-Setups). Direktimport + jsp-raknet:
-// der Paket-Einstieg lädt raknet-native (C++), das der Installer wegen --ignore-scripts nie baut.
-let BRLIB = null;
-const bedrockLib = () => BRLIB || (BRLIB = { Client: require('bedrock-protocol/src/client').Client, O: require('bedrock-protocol/src/options') });
+// Bedrock (NetherNet, HTTP-Signaling): erst beim ersten Bedrock-Account laden (kein RAM-Aufwand für reine Java-Setups).
+let BRLIB = null, brTarget = null;
+function bedrockLib() {
+  if (BRLIB) return BRLIB;
+  // Server schickt cpk als Base64-DER, die Bibliothek erwartet JWK. Nur das Schlüsselformat wird umgesetzt, die Signaturprüfung bleibt.
+  const sdp = require('nethernet/src/signalling/sdpIdentity');
+  const verify = sdp.verifyServerIdentity;
+  sdp.verifyServerIdentity = answer => {
+    const orig = crypto.createPublicKey;
+    crypto.createPublicKey = k => orig.call(crypto, k && k.format === 'jwk' && typeof k.key === 'string'
+      ? { key: Buffer.from(k.key, 'base64'), format: 'der', type: 'spki' } : k);
+    try { return verify(answer); } finally { crypto.createPublicKey = orig; }
+  };
+  // bedrock-protocol reicht die HTTP-Optionen nicht durch: Client ersetzen, BEVOR die Bibliothek geladen wird.
+  const nn = require('nethernet'), Base = nn.Client;
+  nn.Client = class extends Base {
+    constructor(id, host, opt) { super(0n, undefined, { ...opt, http: brTarget, responseTimeoutMs: 30000 }); }
+  };
+  return (BRLIB = { Client: require('bedrock-protocol/src/client').Client, O: require('bedrock-protocol/src/options') });
+}
+/* Server-Schlüssel: beim ersten Mal merken, bei Änderung nicht verbinden (Zurücksetzen: Eintrag in data/bedrock-keys.json löschen) */
+function brHttp(server, onBad) {
+  const file = path.join(DATA, 'bedrock-keys.json'), id = `${server.host}:${server.port}`.toLowerCase();
+  const load = () => {
+    try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch (e) { if (e.code === 'ENOENT') return {}; throw e; }   // beschädigte Datei: nicht neu vertrauen
+  };
+  const host = server.host.includes(':') ? `[${server.host}]` : server.host;
+  return {
+    url: `http://${host}:${server.port}`,
+    onServerKey: fp => {
+      const keys = load();
+      if (keys[id]) { if (keys[id] !== fp) onBad(id); return keys[id] === fp; }
+      keys[id] = fp;
+      fs.writeFileSync(file, JSON.stringify(keys, null, 2), { mode: 0o600 });
+      return true;
+    },
+  };
+}
 
 const VERSION = '3.8.0';
 const ROOT = process.env.HUGO_ROOT || path.join(__dirname, '..');            // vom Starter (launcher.js) gesetzt
@@ -1147,6 +1182,9 @@ async function brMove(c) {   // Armschwung als Aktivität (best effort; reale Be
 }
 function connectBedrock() {
   const { server, account } = cfg;
+  const stop = (en, de) => { S.manualStop = true; log('err', L(en, de)); setState('offline'); };
+  if (Number(process.versions.node.split('.')[0]) < 24 || !['x64', 'arm64'].includes(process.arch)) return stop('Bedrock needs Node 24+ on a 64-bit system.', 'Bedrock braucht Node 24+ und ein 64-Bit-System.');
+  if (account.auth === 'offline') return stop('Bedrock needs a Microsoft account.', 'Bedrock braucht ein Microsoft-Konto.');
   let B;
   try { B = bedrockLib(); } catch (e) {
     S.manualStop = true;
@@ -1162,8 +1200,8 @@ function connectBedrock() {
   if (!server.version) log('warn', L(`No version set – using ${ver} (no auto-detect on the Pi).`, `Keine Version gesetzt – verwende ${ver} (keine Erkennung auf dem Pi).`));
   let rc;
   try {
-    rc = new B.Client({ host: server.host, port: server.port, followPort: false, username: account.username, offline: account.auth === 'offline',
-      profilesFolder: authDir, onMsaCode, version: ver, raknetBackend: 'jsp-raknet', useRaknetWorkers: true, skipPing: true, connectTimeout: 20000, delayedInit: true });
+    rc = new B.Client({ host: server.host, port: server.port, followPort: false, username: account.username, offline: false,
+      profilesFolder: authDir, onMsaCode, version: ver, transport: 'nethernet', nethernet: { networkId: 1n }, skipPing: true, connectTimeout: 40000, delayedInit: true });
   } catch (e) {
     log('err', t('startFail', { m: e.message })); S.endInfo += ' ' + e.message;
     setState('offline'); return scheduleReconnect();
@@ -1240,12 +1278,19 @@ function connectBedrock() {
     alertDc('kick', L('Kicked: ', 'Gekickt: ') + txt);
   }));
   rc.on('error', br(e => {
+    if (e && (e.name === 'PartialReadError' || e.partialReadError)) return;   // unbekanntes Paketformat: Verbindung bleibt offen
     S.endInfo += ' ' + (e && e.message);
     log('err', t('errLog', { m: e && e.message }));
     if (S.state === 'connecting' && S.msa) { S.manualStop = true; log('warn', t('msaStop')); }
     setTimeout(() => finish(String(e && e.message)), 2000);
   }));
   rc.on('close', () => finish('closed'));
+  const readPacket = rc.readPacket;
+  rc.readPacket = p => { if (!done) readPacket.call(rc, p); };   // nach dem Ende nichts mehr verarbeiten
+  brTarget = brHttp(server, id => {
+    S.manualStop = true;
+    log('err', L(`Server key of ${id} has CHANGED – not connecting.`, `Server-Schlüssel von ${id} hat sich GEÄNDERT – keine Verbindung.`));
+  });
   rc.init();
 }
 

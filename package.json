@@ -8,8 +8,12 @@
     "start": "node --max-old-space-size=160 src/index.js"
   },
   "dependencies": {
-    "bedrock-protocol": "^3.59.0",
+    "bedrock-protocol": "3.62.0",
+    "minecraft-data": "3.120.0",
     "minecraft-protocol": "^1.47.0"
+  },
+  "overrides": {
+    "nethernet": "https://codeload.github.com/PrismarineJS/node-nethernet/tar.gz/6431f0f98a4c82d919e59fdbdb54e576e939b9dd"
   },
   "engines": {
     "node": ">=18"
