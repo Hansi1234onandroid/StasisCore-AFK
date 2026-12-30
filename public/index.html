@@ -159,6 +159,32 @@ footer a{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-de
 footer a:hover{border-color:#5865f2;color:#5865f2}
 footer a svg{width:19px;height:19px;fill:#5865f2}
 .langsel{font:inherit;font-weight:600;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 10px;box-shadow:var(--shadow);cursor:pointer}
+.off{display:none!important}
+.menu{position:sticky;top:0;z-index:20;margin-bottom:16px}
+.menu button{display:block;width:100%;text-align:left;font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;cursor:pointer}
+.menu nav{display:none;position:absolute;left:0;width:min(100%,320px);max-height:70dvh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;margin-top:6px}
+.menu.open nav{display:block}
+.menu nav button{border:0}
+.menu nav button[aria-current]{background:var(--line)}
+.grid.one{grid-template-columns:1fr}
+h3.grp{margin:20px 0 8px;font-size:15px}
+.tour{position:fixed;left:12px;right:12px;bottom:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;max-width:420px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 0 0 100vmax rgba(10,10,30,.35),var(--shadow);pointer-events:auto;animation:tin .45s cubic-bezier(.2,.8,.2,1)}
+.tour p{margin:6px 0 14px}
+.tour .bar{height:4px;border-radius:2px;background:var(--line);margin-bottom:14px}
+.tour .bar i{display:block;height:100%;border-radius:2px;background:#5b5ff0;transition:width .4s ease}
+.tour .acts{display:flex;gap:8px;justify-content:flex-end}
+.tour .acts .skip{margin-right:auto}
+.tour .swap{animation:tsw .35s ease}
+[data-tab].in{animation:tsw .35s ease}
+@keyframes tin{from{opacity:0;transform:translateY(40px)}}
+@keyframes tsw{from{opacity:0;transform:translateY(10px)}}
+.tour .cta{display:grid;gap:8px;margin-bottom:14px}
+.tour .cta[hidden]{display:none}
+.tour .cta a{display:block;text-align:center;text-decoration:none;font-weight:700;padding:12px;border-radius:12px;color:#fff;background:#5865f2;animation:tpop .5s cubic-bezier(.3,1.5,.5,1) .15s backwards}
+.tour .cta a+a{color:var(--ink);background:var(--line);animation-delay:.3s}
+.tour .cta b{display:inline-block;margin-right:8px;color:#fbbf24;animation:tstar .9s ease .7s}
+@keyframes tpop{from{opacity:0;transform:scale(.85) translateY(8px)}}
+@keyframes tstar{50%{transform:rotate(180deg) scale(1.5)}to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -423,10 +449,12 @@ footer a svg{width:19px;height:19px;fill:#5865f2}
 
 </div>
 <footer>
-  <a href="https://discord.gg/cjgpWxYDbe" target="_blank" rel="noopener noreferrer" aria-label="Join the Discord server" data-i18n-aria="discord.aria">
+  <a href="https://discord.gg/b5j99eXYAV" target="_blank" rel="noopener noreferrer" aria-label="Join the Discord server" data-i18n-aria="discord.aria">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
     <span data-i18n="discord">Join Discord</span>
   </a>
+  <a href="https://hansi1234onandroid.github.io/StasisCore-AFK/" target="_blank" rel="noopener noreferrer">Website</a>
+  <a href="https://github.com/Hansi1234onandroid/StasisCore-AFK" target="_blank" rel="noopener noreferrer">GitHub</a>
   <span><span id="ver"><span data-i18n="dt.version">Version</span></span> <span data-i18n="foot.pi">· Pi status:</span> <span id="sys">–</span> <span class="i" tabindex="0" role="img" aria-label="Info" data-i18n-tip="foot.pi.tip">i</span></span>
 </footer>
 </div>
@@ -516,6 +544,37 @@ const I18N = {
   "upd.key.tip": "Fingerprint of the key that updates must be signed with. It only changes if you run the installer again. An update with a different signature is rejected.",
   "discord.aria": "Join the Discord server",
   "discord": "Join Discord",
+  "tour.start": "Here you see your AFK status and the live chat.",
+  "tour.mod": "Switch modules on and off here. Their settings are below.",
+  "tour.acc": "Enter your Microsoft account here, then tap Save.",
+  "tour.srv": "Enter the server address here.",
+  "tour.rec": "Choose how the client goes AFK and reconnects.",
+  "tour.stats": "Charts of your values over time.",
+  "tour.sys": "Password and updates. You can restart this tour in the menu.",
+  "tour.end": "Done. The ☰ button takes you everywhere.",
+  "tour.menu": "Tutorial",
+  "tour.skip": "Skip",
+  "tour.back": "Back",
+  "tour.next": "Next",
+  "tour.join": "Join our Discord",
+  "tour.star": "Star us on GitHub",
+  "tour.done": "Done",
+  "tab.start": "Start",
+  "tab.mod": "Modules",
+  "tab.stats": "History",
+  "tab.acc": "Account",
+  "tab.srv": "Server & proxy",
+  "tab.rec": "AFK & reconnect",
+  "tab.dc": "Discord",
+  "tab.sys": "System & updates",
+  "tab.help": "Help",
+  "grp.eat": "Auto eat",
+  "grp.click": "Auto click",
+  "grp.sell": "Auto sell",
+  "grp.move": "Movement",
+  "grp.emg": "Emergency",
+  "grp.sh": "Shard tracker",
+  "grp.other": "Other",
   "foot.pi": "· Pi status:",
   "foot.pi.tip": "Memory this client currently uses and the CPU temperature of the Raspberry Pi.",
   "f.afk.joinDelaySec": "Delay before /afk (sec.)",
@@ -909,6 +968,37 @@ const I18N = {
   "upd.key.tip": "Fingerabdruck des Schlüssels, mit dem Updates signiert sein müssen. Er ändert sich nur, wenn du den Installer neu ausführst. Ein Update mit anderer Signatur wird abgelehnt.",
   "discord.aria": "Discord-Server beitreten",
   "discord": "Discord beitreten",
+  "tour.start": "Hier siehst du deinen AFK-Status und den Live-Chat.",
+  "tour.mod": "Hier schaltest du Module an und aus. Darunter stehen ihre Einstellungen.",
+  "tour.acc": "Trag hier dein Microsoft-Konto ein und tippe auf Speichern.",
+  "tour.srv": "Hier kommt die Server-Adresse rein.",
+  "tour.rec": "Lege fest, wie der Client AFK geht und neu verbindet.",
+  "tour.stats": "Diagramme deiner Werte über die Zeit.",
+  "tour.sys": "Passwort und Updates. Das Tutorial startest du im Menü neu.",
+  "tour.end": "Fertig. Über ☰ kommst du überall hin.",
+  "tour.menu": "Tutorial",
+  "tour.skip": "Überspringen",
+  "tour.back": "Zurück",
+  "tour.next": "Weiter",
+  "tour.join": "Unserem Discord beitreten",
+  "tour.star": "Stern auf GitHub dalassen",
+  "tour.done": "Fertig",
+  "tab.start": "Start",
+  "tab.mod": "Module",
+  "tab.stats": "Verlauf",
+  "tab.acc": "Account",
+  "tab.srv": "Server & Proxy",
+  "tab.rec": "AFK & Reconnect",
+  "tab.dc": "Discord",
+  "tab.sys": "System & Updates",
+  "tab.help": "Hilfe",
+  "grp.eat": "Auto-Essen",
+  "grp.click": "Auto-Klick",
+  "grp.sell": "Auto-Verkauf",
+  "grp.move": "Bewegung",
+  "grp.emg": "Notfall",
+  "grp.sh": "Shard-Tracker",
+  "grp.other": "Sonstiges",
   "foot.pi": "· Pi-Status:",
   "foot.pi.tip": "Arbeitsspeicher, den dieser Client gerade belegt, und die CPU-Temperatur des Raspberry Pi.",
   "f.afk.joinDelaySec": "Wartezeit vor /afk (Sek.)",
@@ -1751,6 +1841,85 @@ const F = [
 ];
 const get = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
 const put = (o, p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((a, x) => a[x] = a[x] || {}, o)[l] = v; };
+function menu() {
+  const el = (t, c) => { const e = document.createElement(t); if (c) e.className = c; return e; };
+  const form = $('#cf'), grid = $('.grid'), det = form.querySelector('details');
+  const box = {}, sets = el('div');
+  const G = { autoEat: 'eat', autoClick: 'click', autoSell: 'sell', invMgr: 'other', viewDistance: 'other', move: 'move', emergency: 'emg', shards: 'sh' };
+  const TAB = { account: 'acc', name: 'acc', edition: 'acc', server: 'srv', proxy: 'srv', afk: 'rec', reconnect: 'rec', autoConnect: 'rec', stats: 'stats', alerts: 'dc', web: 'sys' };
+  const group = (tab, sub) => {
+    const k = tab + (sub || '');
+    if (!box[k]) {
+      const w = el('div'); w.dataset.tab = tab;
+      if (sub) { const h = el('h3', 'grp'); h.dataset.i18n = 'grp.' + sub; w.append(h); }
+      box[k] = el('div', 'fields'); w.append(box[k]); sets.append(w);
+    }
+    return box[k];
+  };
+  form.querySelectorAll('#q [data-p], #all [data-p]').forEach(i => {
+    const k = i.dataset.p.split('.')[0];
+    (G[k] ? group('mod', G[k]) : group(TAB[k] || 'sys')).append(i.closest('label'));
+  });
+  const wrap = (tab, nodes) => { const w = el('div'); w.dataset.tab = tab; w.append(...nodes); sets.append(w); };
+  const kids = [...det.children], out = kids.findIndex(n => n.querySelector && n.querySelector('#bOut'));
+  wrap('acc', [kids[out]]);
+  wrap('sys', kids.filter((n, x) => x !== out && n.tagName !== 'SUMMARY' && n.id !== 'all'));
+  det.replaceWith(sets); $('#q').remove();
+  const tag = (s, t) => { const e = $(s); if (e) e.dataset.tab = t; };
+  grid.firstElementChild.firstElementChild.dataset.tab = 'start';
+  tag('.con', 'start'); tag('#welcome', 'start'); tag('#modCard', 'mod'); tag('#shCard', 'mod'); tag('#stCard', 'stats');
+  tag('#dcCard', 'dc'); tag('#opsCard', 'sys'); tag('#upd', 'sys'); tag('#helpCard', 'help');
+  const bar = el('div', 'menu'), top = el('button'), nav = el('nav'), cur = el('span'); top.type = 'button'; top.append('\u2630  ', cur); bar.append(top, nav);
+  grid.before(bar);
+  const show = id => {
+    document.querySelectorAll('[data-tab]').forEach(e => e.classList.toggle('off', e.dataset.tab !== id));
+    grid.classList.toggle('off', id !== 'start' && id !== 'mod'); grid.classList.toggle('one', id !== 'start');
+    grid.firstElementChild.classList.toggle('off', id !== 'start' && id !== 'mod');
+    $('.con').classList.toggle('off', id !== 'start');
+    form.classList.toggle('off', !sets.querySelector('[data-tab="' + id + '"]'));
+    nav.querySelectorAll('button').forEach(b => b.toggleAttribute('aria-current', b.dataset.go === id));
+    document.querySelectorAll('[data-tab="' + id + '"]').forEach(e => { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); });
+    cur.dataset.i18n = 'tab.' + id; cur.textContent = nav.querySelector('[data-go="' + id + '"] span').textContent;
+    bar.classList.remove('open'); scrollTo(0, 0);
+  };
+  for (const id of ['start', 'mod', 'stats', 'acc', 'srv', 'rec', 'dc', 'sys', 'help']) {
+    const b = el('button'), s = el('span'); b.type = 'button'; b.dataset.go = id; s.dataset.i18n = 'tab.' + id; s.textContent = id; b.append(s); b.onclick = () => show(id); nav.append(b);
+  }
+  top.onclick = () => bar.classList.toggle('open');
+  show('start');
+  let box2 = null;
+  const tour = () => {
+    if (box2) return;
+    const steps = ['start', 'mod', 'acc', 'srv', 'rec', 'stats', 'sys', 'end'];
+    let n = 0;
+    box2 = el('div', 'tour'); box2.setAttribute('role', 'dialog');
+    const line = el('div', 'bar'), fill = el('i'), body = el('div'), h = el('strong'), p = el('p'), acts = el('div', 'acts');
+    const btn = (cls, fn) => { const b = el('button', cls), sp = el('span'); b.type = 'button'; b.append(sp); b.onclick = fn; acts.append(b); return sp; };
+    const close = () => { box2.remove(); box2 = null; show('start'); try { localStorage.setItem('tourDone', '1'); } catch { /* egal */ } };
+    const skip = btn('btn skip', close), back = btn('btn', () => { n--; step(); }), next = btn('btn pri', () => { if (++n < steps.length) step(); else close(); });
+    const set = (e, k) => { e.dataset.i18n = k; e.textContent = t(k); };
+    const step = () => {
+      const id = steps[n], tab = id === 'end' ? 'start' : id;
+      show(tab);
+      set(h, 'tab.' + tab); set(p, 'tour.' + id); cta.hidden = id !== 'end';
+      cta.querySelectorAll('span').forEach(e => { e.textContent = t(e.dataset.i18n); }); set(skip, 'tour.skip'); set(back, 'tour.back'); set(next, n === steps.length - 1 ? 'tour.done' : 'tour.next');
+      back.parentElement.hidden = !n;
+      fill.style.width = (n + 1) / steps.length * 100 + '%';
+      body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap');
+    };
+    const cta = el('div', 'cta');
+    for (const [url, key, star] of [['https://discord.gg/b5j99eXYAV', 'tour.join'], ['https://github.com/Hansi1234onandroid/StasisCore-AFK', 'tour.star', true]]) {
+      const a = el('a'), sp = el('span'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      if (star) { const b = el('b'); b.textContent = '\u2605'; a.append(b); }
+      set(sp, key); a.append(sp); cta.append(a);
+    }
+    line.append(fill); body.append(h, p); box2.append(line, body, cta, acts); document.body.append(box2); step();
+  };
+  const tb = el('button'), ts = el('span'); tb.type = 'button'; ts.dataset.i18n = 'tour.menu'; ts.textContent = 'Tutorial'; tb.append(ts);
+  tb.onclick = () => { bar.classList.remove('open'); tour(); }; nav.append(tb);
+  let seen = false; try { seen = !!localStorage.getItem('tourDone'); } catch { /* egal */ }
+  if (!seen) setTimeout(tour, 600);
+}
 function build() {
   for (const [p, ty, q, ph] of F) {
     const l = document.createElement('label'); l.className = 'f' + (ty === 'checkbox' ? ' chk' : '');
@@ -1782,7 +1951,7 @@ $('#lang').onchange = e => {
   hideTip(); applyLang(); render(); welcomeVis();
   api('lang', { lang }).catch(() => {});   // server logs/errors follow the chosen language
 };
-build();
+build(); menu();
 applyLang();
 </script>
 </body>

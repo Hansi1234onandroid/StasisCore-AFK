@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## 3.8.1
+
+- New menu with tabs, account overview and a short tutorial (EN/DE)
+- Website, GitHub and Discord links in the web interface
+- Shard tracker also recognises Souls and Stars; on Bedrock it can read the scoreboard sidebar
+- **Bedrock fix:** an unreadable packet is skipped instead of ending the connection
+- **Bedrock fix:** a dead character is respawned automatically (likely cause of "Chat disabled in client options")
+- The update file (.tgz) is for 3.8.0 only; from older versions use the installer
+
 ## 3.8.0
 
 - Bedrock support (NetherNet), needs Node 24+ (64-bit) and a Microsoft account

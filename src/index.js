@@ -145,7 +145,7 @@ function brHttp(server, onBad) {
   };
 }
 
-const VERSION = '3.8.0';
+const VERSION = '3.8.1';
 const ROOT = process.env.HUGO_ROOT || path.join(__dirname, '..');            // vom Starter (launcher.js) gesetzt
 const PUBLIC_DIR = process.env.HUGO_PUBLIC || path.join(ROOT, 'public');
 
@@ -488,7 +488,7 @@ const ACC_DEFAULTS = {
 
   autoEat: { enabled: false, hunger: 6, minHealth: 8, items: FOOD_DEFAULT, hotkey: 'e' },   // hunger = drumsticks (eat at <=), minHealth = health points (0 = off)
   stats: { enabled: false, intervalMin: 5, keepDays: 7, money: { enabled: false, command: '/bal', pattern: '\\$\\s?([\\d.,]+\\s?[kmbKMB]?)' } },   // history charts (+ optional money via chat reply)
-  shards: { enabled: false, source: 'chat', command: '/shards', pattern: '[Ss]hards?\\D{0,3}([\\d.,]+\\s?[kmbKMB]?)|([\\d.,]+\\s?[kmbKMB]?)\\s?[Ss]hards?', intervalMin: 5 },
+  shards: { enabled: false, source: 'chat', command: '/shards', pattern: '(?:shard|soul|seele|star)[sn]?\\b\\D{0,3}(\\d+(?:[.,]\\d+)*[kmb]?)|(\\d+(?:[.,]\\d+)*[kmb]?) ?(?:shard|soul|seele|star)[sn]?\\b', intervalMin: 5 },
   autoClick: { enabled: false, mode: 'left', holdMs: 700, intervalMs: 100, offsetY: 0 },   // mode: left (mine) | right (use on block) | use (use item)
   viewDistance: 10,                     // chunks around you the server sends (2-32); the server's own view distance is the upper limit
   autoSell: { enabled: false, command: '/sell', items: '', confirmItems: 'lime_stained_glass_pane, green_stained_glass_pane, lime_wool, lime_concrete, emerald_block', minStacks: 1, intervalSec: 15 },   // items = names to sell; confirmItems = green accept button
@@ -555,6 +555,7 @@ const accId = (v, used) => { v = String(v || '').toLowerCase(); if (/^[a-z0-9]{1
     const m = merge(ACC_DEFAULTS, isObj(a) ? a : {});
     m.id = accId(m.id, used); used.add(m.id);
     m.name = String(m.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+    if (m.shards.pattern === '[Ss]hards?\\D{0,3}([\\d.,]+\\s?[kmbKMB]?)|([\\d.,]+\\s?[kmbKMB]?)\\s?[Ss]hards?') m.shards.pattern = ACC_DEFAULTS.shards.pattern;   // alter Standard -> neuer
     normEdition(m);
     cfg.accounts.push(m);
   }
@@ -1184,6 +1185,31 @@ function brChat(c, text) {
 async function brMove(c) {   // Armschwung als Aktivität (best effort; reale Bewegungseingabe wird bewusst nicht simuliert)
   c.raw.queue('animate', { action_id: 'swing_arm', runtime_entity_id: c.rid, data: 0, has_swing_source: false });
 }
+// Unlesbares Paket (z. B. NBT „Invalid tag“): nur dieses überspringen, nicht die Verbindung beenden.
+function brSkipUnreadable(des) {
+  const parse = des.parsePacketBuffer, seen = new Set();
+  des.parsePacketBuffer = buf => {
+    try { return parse.call(des, buf); }
+    catch (e) {
+      e.partialReadError = true;   // wird vom error-Handler ignoriert
+      const id = (buf[0] < 128 ? buf[0] : (buf[0] & 127) | (buf[1] << 7)) & 0x3ff;
+      if (!seen.has(id)) { seen.add(id); log('warn', L(`Bedrock packet ${id} unreadable – skipped: `, `Bedrock-Paket ${id} unlesbar – übersprungen: `) + String(e.message).slice(0, 80)); }
+      throw e;
+    }
+  };
+}
+// Tot: nach 3 s wiederbeleben (wie der Knopf im Spiel). Höchstens 3 Versuche pro Tod.
+function brRespawn(c) {
+  if (c.respawnTimer || c.respawns >= 3) return;
+  c.respawnTimer = setTimeout(() => {
+    c.respawnTimer = null;
+    if (S.bot !== c || S.health > 0) return;
+    c.respawns++;
+    log('warn', L('Character is dead – requesting respawn.', 'Figur ist tot – Wiederbelebung angefordert.'));
+    try { c.raw.queue('respawn', { position: { x: 0, y: 0, z: 0 }, state: 2, runtime_entity_id: c.rid }); } catch (e) { log('warn', t('pktErr', { n: 'respawn', m: String(e && e.message).slice(0, 100) })); }
+    brRespawn(c);
+  }, 3000);
+}
 function connectBedrock() {
   const { server, account } = cfg;
   const stop = (en, de) => { S.manualStop = true; log('err', L(en, de)); setState('offline'); };
@@ -1211,7 +1237,7 @@ function connectBedrock() {
     setState('offline'); return scheduleReconnect();
   }
   let lastRx = Date.now(), done = false;
-  const c = { edition: 'bedrock', raw: rc, rid: null, username: account.username, version: ver,
+  const c = { edition: 'bedrock', raw: rc, rid: null, respawns: 0, respawnTimer: null, username: account.username, version: ver,
     chat: text => brChat(c, text),
     write() { throw new Error('java-only'); },
     end() { try { rc.disconnect('Client leaving'); } catch { try { rc.close(); } catch { /* ignorieren */ } } } };
@@ -1234,6 +1260,7 @@ function connectBedrock() {
   rc.once('session', br(() => authDone(c)));
   rc.on('packet', () => { lastRx = Date.now(); });
   rc.on('connect_allowed', br(() => {   // Handshake wie bedrock-protocol/createClient (dort nicht einzeln nutzbar)
+    brSkipUnreadable(rc.deserializer);
     rc.connect();
     rc.on('network_stack_latency', br(p => { if (p.needs_response) rc.queue('network_stack_latency', { timestamp: p.timestamp, needs_response: false }); }));
     rc.once('resource_packs_info', br(() => {
@@ -1264,10 +1291,14 @@ function connectBedrock() {
   rc.on('update_attributes', br(p => {
     if (!mine(p.runtime_entity_id)) return;
     for (const a of p.attributes || []) {
-      if (a.name === 'minecraft:health') { S.health = a.current; healthWatch(a.current); }
+      if (a.name === 'minecraft:health') { S.health = a.current; healthWatch(a.current); if (a.current <= 0) brRespawn(c); else c.respawns = 0; }
       else if (a.name === 'minecraft:player.hunger') S.food = a.current;
     }
     pushStatus();
+  }));
+  rc.on('set_score', br(p => {   // Sidebar (Bedrock): der Zeilentext steht in custom_name
+    if (!cfg.shards.enabled || cfg.shards.source !== 'scoreboard') return;
+    for (const e of (p.entries || []).slice(0, 100)) if (e.custom_name) shardLine(clean(String(e.custom_name)));
   }));
   rc.on('text', br(p => {
     const k = String(p.type), body = String(p.message || '') + (Array.isArray(p.parameters) && p.parameters.length ? ' ' + p.parameters.join(' ') : '');
@@ -1769,7 +1800,7 @@ function parseShardNum(x) {
 }
 function reNum(pattern, text) {
   let re;
-  try { re = new RegExp(pattern); } catch { return null; }
+  try { re = new RegExp(pattern, 'i'); } catch { return null; }
   let r;
   try { r = vm.runInNewContext('re.exec(t)', { re, t: String(text).slice(0, 300) }, { timeout: 50 }); } catch { return null; }
   if (!r) return null;
@@ -1808,6 +1839,10 @@ function shardPacket(name, d) {                  // Scoreboard-Quelle: Zeilen = 
   if (name !== 'scoreboard_score' || typeof d.itemName !== 'string') return;
   const tm = sh.teams.get(sh.member.get(d.itemName)) || { prefix: '', suffix: '' };
   const line = clean(tm.prefix + d.itemName + tm.suffix + (d.display_name ? ' ' + comp(d.display_name) : ''));
+  shardLine(line);
+}
+function shardLine(line) {
+  const sh = S.shard;
   const v = shardMatch(line);
   if (v === null) return;
   sh.last = v;
@@ -2628,6 +2663,10 @@ async function handler(req, res) {
         clientToken.set(res, tok);
         req.on('close', () => clients.delete(res));
         return;
+      }
+      if (p === '/summary') {   // kleiner Status für die App (Datensparen), nur angemeldet
+        if (!sessionOf(req)) return json(res, { error: 'unauthorized' }, 401);
+        return json(res, { accs: Object.fromEntries([...INST].map(([id, i]) => { const v = i.shardsView(); return [id, { name: i.cfg.name, status: { state: i.S.state }, shards: { on: v.on, value: v.value } }]; })) });
       }
       return reply(res, 404, t('notFound'));
     }
